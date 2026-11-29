@@ -6,6 +6,7 @@
 import { Duration, RemovalPolicy, Stack, type StackProps, CfnOutput } from "aws-cdk-lib";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
+import * as s3 from "aws-cdk-lib/aws-s3";
 import type { Construct } from "constructs";
 import type { StageConfig } from "./config";
 import { makeFunction } from "./function";
@@ -24,6 +25,10 @@ export class DataStack extends Stack {
   readonly users: dynamodb.Table;
   readonly idempotency: dynamodb.Table;
   readonly pairing: dynamodb.Table;
+  /** Live air-quality snapshots: LATEST + timestamped history (TTL). */
+  readonly airSnapshots: dynamodb.Table;
+  /** Archive of every ingested snapshot (station observations included), for audit and analysis. */
+  readonly airArchive: s3.Bucket;
 
   constructor(scope: Construct, id: string, props: DataStackProps) {
     super(scope, id, props);
@@ -56,6 +61,16 @@ export class DataStack extends Stack {
     this.users = table("Users", "userId", "sk", true);
     this.idempotency = table("Idempotency", "id", null, false);
     this.pairing = table("Pairing", "id", null, false);
+    this.airSnapshots = table("AirSnapshots", "city", "sk", false);
+
+    this.airArchive = new s3.Bucket(this, "AirArchive", {
+      blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
+      encryption: s3.BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      // Keep the free-tier footprint tiny: ~48 small JSON files a day, kept 30 days.
+      lifecycleRules: [{ id: "expire-snapshots", prefix: "snapshots/", expiration: Duration.days(30) }],
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
 
     // ---------------------------------------------------------------- Cognito
     const fn = (id: string, handler: string, description: string, environment: Record<string, string> = {}) =>
@@ -110,5 +125,6 @@ export class DataStack extends Stack {
     new CfnOutput(this, "WebClientId", { value: this.webClient.userPoolClientId });
     new CfnOutput(this, "IosClientId", { value: this.iosClient.userPoolClientId });
     new CfnOutput(this, "WatchClientId", { value: this.watchClient.userPoolClientId });
+    new CfnOutput(this, "AirArchiveBucket", { value: this.airArchive.bucketName });
   }
 }

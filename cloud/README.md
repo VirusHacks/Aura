@@ -61,16 +61,56 @@ npm run dev
 
 The local development server uses an in-memory repository and does not require an AWS account. This makes it possible to test the same trip, alert and route flows before deployment.
 
+## Live air-quality pipeline
+
+Readings are real-world data, not the scenario model, whenever a fresh snapshot exists:
+
+```text
+EventBridge rule (every 30 min)
+  → AirIngest Lambda (functions/handlers/air-ingest.ts, logic in lib/live-data/)
+      ├─ OpenAQ v3        CPCB / DPCC reference-grade stations (monitor=true), hourly PM2.5 / PM10
+      ├─ data.gov.in      CPCB real-time AQI feed (secondary; de-duplicated against OpenAQ)
+      ├─ Open-Meteo       CAMS air-quality model + weather (no key): fallback and 24 h forecast
+      └─ NASA FIRMS       satellite fire detections (crop-residue burning upwind, landfill fires)
+  → quality gates (Delhi bounds, ≤ 3 h old, fault sentinels dropped)
+  → zone fusion (inverse-distance² over stations ≤ 6 km; else CAMS, labelled "modelled")
+  → DynamoDB AirSnapshots (LATEST + compact 7-day history)  +  S3 archive (30-day lifecycle)
+  → CloudWatch metrics + LiveDataStale alarm
+```
+
+`GET /v1/air/live` serves the latest snapshot and `GET /v1/air/history?hours=24` the recorded timeline. The public, trips, alerts and routes functions read it too, so watch alerts and cleaner-route scoring use the same live values (`simulated: false`, source `LIVE`). Snapshots older than 2 hours are ignored and the labelled scenario model takes over.
+
+API keys are free and stored as SecureString parameters (CloudFormation cannot create these, so create them once per account):
+
+```bash
+aws ssm put-parameter --region ap-south-1 --name /aeroscope/prod/openaq-api-key      --type SecureString --value '<openaq key>'
+aws ssm put-parameter --region ap-south-1 --name /aeroscope/prod/data-gov-in-api-key --type SecureString --value '<data.gov.in key>'
+aws ssm put-parameter --region ap-south-1 --name /aeroscope/prod/firms-map-key       --type SecureString --value '<NASA FIRMS MAP_KEY>'
+# After deploying, run one ingestion instead of waiting for the schedule:
+aws lambda invoke --region ap-south-1 --function-name <AirIngestFunction output> /dev/stdout
+```
+
+A missing key only disables that source; the CAMS model still produces a labelled snapshot.
+
+Every provider call is charged to a per-provider budget (`lib/live-data/budget.ts`) held in DynamoDB and set below each provider's own limit (e.g. OpenAQ 45/min and 600/h against its 60/min and 2,000/h). When a budget is spent, or a provider answers 401/403/429, calls stop and the snapshot falls back to the remaining sources.
+
 ## Deployment
 
-The CDK entry point is `bin/aeroscope.ts`. Deployment is intentionally separate from the base `infra/` stack because the live backend needs Cognito, user-owned tables, event routing and optional notification credentials.
+The CDK entry point is `bin/aeroscope.ts`. This CDK app is AEROSCOPE's production backend; the older SAM templates in `infra/` and `watch/backend/` are superseded by it.
 
 ```bash
 cd cloud
-npm install
-npm run synth
-npm run deploy:plan
-npm run deploy:execute
+npm ci
+npm run deploy:plan                       # builds the website bundle, synthesizes, uploads assets, prints change sets
+bash scripts/deploy.sh --execute Data     # stateful resources
+npm run deploy:plan && bash scripts/deploy.sh --execute App   # functions, API, schedule, monitoring
+npm run deploy:plan && bash scripts/deploy.sh --execute Web   # website (CloudFront + Lambda)
 ```
 
-Review the generated plan before executing it. The live stack is prepared in code but is not claimed as deployed or verified by the repository documentation.
+Stages live in `cdk.json` (`context.stage` picks the default): **prod** runs in **ap-south-1 (Mumbai)** — the CPCB data service refuses connections from US AWS regions, and Mumbai is closest to the users. Set `webCdn: true` once the account is cleared for CloudFront (new accounts may need an AWS Support verification); until then the site is served from the Lambda function URL.
+
+Lambda concurrency: new AWS accounts start with a low account-wide limit (10 concurrent executions in ap-south-1 here; an increase to 1,000 has been requested). The design stays within it: domain events reach their consumers through SQS with `maxConcurrency: 2`, and the website's static assets come from S3, leaving the API functions free capacity.
+
+Three stacks: **Data** (Cognito, DynamoDB, S3 archive), **App** (Lambdas, API, EventBridge schedule and bus, AppSync Events, CloudWatch) and **Web** (Next.js on Lambda behind CloudFront). Assets go to the stage's `assetsBucket` (no CDK bootstrap needed).
+
+Review the generated plan before executing it.

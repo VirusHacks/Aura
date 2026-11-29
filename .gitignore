@@ -45,3 +45,6 @@ next-env.d.ts
 /infra/node_modules
 /infra/.aws-sam
 /infra/web/.build
+
+# private deploy settings (alarm email, account overrides)
+/cloud/.deploy.env

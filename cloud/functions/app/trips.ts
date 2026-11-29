@@ -16,7 +16,7 @@ import {
   type TripStatusResponse,
 } from "../../../types/api";
 import { DEFAULT_PREFERENCES, buildAlert, categoryRank, effectiveThresholdAqi, historyEntry } from "../domain/alerts";
-import { scenarioLabel, withLabel } from "../domain/city";
+import { readingsLabel, withLabel } from "../domain/city";
 import { evaluatePosition, suppressionOf } from "../domain/evaluate";
 import { makeZoneGraph } from "../domain/routing/zone-graph";
 import { type TripCommand, type TripRecord, newTrip, recordSample, toStatus, transition } from "../domain/trips";
@@ -108,7 +108,7 @@ async function applyPosition(
       kind: pe.decision.raise.kind,
       reading: target,
       prefs,
-      scenarioLabel: scenarioLabel(scenario),
+      scenarioLabel: readingsLabel(city, scenario),
       dataAsOf: now.toISOString(),
       now,
       source,
@@ -140,7 +140,7 @@ async function applyPosition(
       domainEvent(DOMAIN_EVENTS.AirQualityThresholdCrossed, {
         ...base,
         zoneId: pe.reading.zoneId,
-        payload: { zoneId: pe.reading.zoneId, zoneName: pe.reading.zoneName, aqi: pe.reading.aqi, category: pe.reading.category, thresholdAqi: threshold, isDemo: true },
+        payload: { zoneId: pe.reading.zoneId, zoneName: pe.reading.zoneName, aqi: pe.reading.aqi, category: pe.reading.category, thresholdAqi: threshold, isDemo: pe.reading.simulated },
       }),
     );
   }
@@ -174,7 +174,7 @@ async function applyPosition(
       domainEvent(DOMAIN_EVENTS.TripZoneChanged, {
         ...base,
         zoneId: pe.match.zoneId,
-        payload: { fromZoneId: folded.previousZoneId, toZoneId: pe.match.zoneId, zoneName: pe.match.zoneName, aqi: pe.reading.aqi, category: pe.reading.category, isDemo: true },
+        payload: { fromZoneId: folded.previousZoneId, toZoneId: pe.match.zoneId, zoneName: pe.match.zoneName, aqi: pe.reading.aqi, category: pe.reading.category, isDemo: pe.reading.simulated },
       }),
     );
   }

@@ -1,24 +1,51 @@
 {
   "app": "npx tsx bin/aeroscope.ts",
   "output": "cdk.out",
-  "watch": { "include": ["bin/**", "lib/**", "functions/**", "appsync/**"] },
+  "watch": {
+    "include": [
+      "bin/**",
+      "lib/**",
+      "functions/**",
+      "appsync/**"
+    ]
+  },
   "context": {
-    "stage": "dev",
+    "stage": "prod",
     "stages": {
       "dev": {
         "region": "us-east-1",
-        "webUrl": "https://d1bqrm47ueimt7.cloudfront.net",
-        "devOrigins": ["http://localhost:3000"],
-        "zonesTableName": "aeroscope-infra-ZoneBaselinesTable-NATT5OT49HML",
-        "scenariosTableName": "aeroscope-infra-ScenarioSnapshotsTable-1RX5VOKBVX7Z0",
+        "webUrl": "https://pending-web-deploy.invalid",
+        "devOrigins": [
+          "http://localhost:3000"
+        ],
+        "zonesTableName": "",
+        "scenariosTableName": "",
         "baselineProvenance": "demo",
         "routing": "amazon-location",
         "apnsPlatformArnSandbox": "",
         "apnsPlatformArnProduction": "",
         "alarmEmail": "",
-        "assetsBucket": "aws-sam-cli-managed-default-samclisourcebucket-c9i7aap8jf1g",
+        "assetsBucket": "aeroscope-assets-{account}-us-east-1",
         "logRetentionDays": 14,
         "locationRetentionDays": 30
+      },
+      "prod": {
+        "region": "ap-south-1",
+        "webUrl": "https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws",
+        "devOrigins": [
+          "http://localhost:3000"
+        ],
+        "zonesTableName": "",
+        "scenariosTableName": "",
+        "baselineProvenance": "demo",
+        "routing": "amazon-location",
+        "apnsPlatformArnSandbox": "",
+        "apnsPlatformArnProduction": "",
+        "alarmEmail": "",
+        "assetsBucket": "aeroscope-assets-{account}-ap-south-1",
+        "logRetentionDays": 14,
+        "locationRetentionDays": 30,
+        "webCdn": false
       }
     },
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,

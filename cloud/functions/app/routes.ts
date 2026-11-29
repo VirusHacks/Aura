@@ -6,7 +6,7 @@
  */
 import { DOMAIN_EVENTS, type RouteComparison, type TravelMode } from "../../../types/api";
 import { effectiveThresholdAqi } from "../domain/alerts";
-import { readingsByZone, scenarioLabel } from "../domain/city";
+import { readingsByZone, readingsLabel } from "../domain/city";
 import { compareRoutes } from "../domain/routing/compare";
 import { scoreRoute } from "../domain/routing/scoring";
 import { RoutingUnavailableError } from "../domain/routing/types";
@@ -75,7 +75,7 @@ export async function routeComparison(
     toZoneId: to.id,
     mode: input.mode,
     provider: provider.id,
-    scenarioLabel: scenarioLabel(scenario),
+    scenarioLabel: readingsLabel(city, scenario),
     now,
   });
   if (comparison && input.tripId) {

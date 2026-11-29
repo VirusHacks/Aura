@@ -1,8 +1,9 @@
 /**
  * Builds a route comparison from scored candidates. The current route is the
  * planned one (or the fastest); an alternative is offered only when it cuts
- * AQI-minutes by at least MIN_REDUCTION_PERCENT and covers the same share of
- * known zones — one low sample is never enough to call a route cleaner.
+ * AQI-minutes by at least MIN_REDUCTION_PERCENT, has at least MIN_KNOWN_SHARE
+ * of its time in known zones, and its coverage is within MAX_COVERAGE_GAP of
+ * the current route's — one low sample is never enough to call a route cleaner.
  */
 import type { RouteAlternative, RouteComparison, RouteOption, RoutingProviderId, TravelMode } from "../../../../types/api";
 import type { City } from "../city";
@@ -11,6 +12,11 @@ import { SCORING_METHODOLOGY, exposureOf } from "./scoring";
 export const MIN_REDUCTION_PERCENT = 10;
 /** An alternative must have at least this share of its time in known zones. */
 export const MIN_KNOWN_SHARE = 0.6;
+/**
+ * Both routes must be scored on comparable data: if one has far more time in
+ * unknown zones, its exposure looks lower simply because less of it was counted.
+ */
+export const MAX_COVERAGE_GAP = 0.2;
 
 function knownShare(r: RouteAlternative): number {
   return r.estimatedDurationSeconds > 0 ? 1 - r.unknownSeconds / r.estimatedDurationSeconds : 0;
@@ -53,6 +59,7 @@ export function compareRoutes(input: {
     if (r === current || r.zoneIds.join(">") === current.zoneIds.join(">") && r.provider === "demo-zone-graph") continue;
     const e = exposureOf(r);
     if (e === null || currentExposure === null || currentExposure <= 0 || knownShare(r) < MIN_KNOWN_SHARE) continue;
+    if (Math.abs(knownShare(r) - knownShare(current)) > MAX_COVERAGE_GAP) continue;
     const percent = Math.round(((currentExposure - e) / currentExposure) * 100);
     if (percent >= MIN_REDUCTION_PERCENT && (bestPercent === null || percent > bestPercent)) {
       best = r;

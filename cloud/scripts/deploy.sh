@@ -15,17 +15,21 @@ set -euo pipefail
 export AWS_PAGER=""
 
 cd "$(dirname "$0")/.."
-STAGE="${STAGE:-dev}"
+# Default stage: cdk.json context.stage ("prod" = ap-south-1 Mumbai, next to the CPCB data and Indian users).
+STAGE="${STAGE:-$(node -p "require('./cdk.json').context.stage || 'dev'")}"
 EXECUTE=""
 TARGET=""
 if [[ "${1:-}" == "--execute" ]]; then
   EXECUTE=1
-  TARGET="${2:?usage: deploy.sh --execute Data|App}"
+  TARGET="${2:?usage: deploy.sh --execute Data|App|Web}"
 fi
 
+# Private deploy settings (git-ignored): AEROSCOPE_ALARM_EMAIL=…
+[[ -f .deploy.env ]] && { set -a; source .deploy.env; set +a; }
+export AWS_ACCOUNT_ID="${AWS_ACCOUNT_ID:-$(aws sts get-caller-identity --query Account --output text)}"
 REGION="$(node -p "require('./cdk.json').context.stages['$STAGE'].region")"
-BUCKET="$(node -p "require('./cdk.json').context.stages['$STAGE'].assetsBucket")"
-STACKS=("Aeroscope-$STAGE-Data" "Aeroscope-$STAGE-App")
+BUCKET="$(node -p "require('./cdk.json').context.stages['$STAGE'].assetsBucket.replace('{account}', process.env.AWS_ACCOUNT_ID)")"
+STACKS=("Aeroscope-$STAGE-Data" "Aeroscope-$STAGE-App" "Aeroscope-$STAGE-Web")
 TAGS=(Key=Project,Value=AEROSCOPE "Key=Environment,Value=$STAGE" Key=ManagedBy,Value=AWS-CDK)
 STATE_DIR="cdk.out/.changesets"
 
@@ -33,6 +37,17 @@ aws_() { aws --region "$REGION" "$@"; }
 
 stack_status() {
   aws_ cloudformation describe-stacks --stack-name "$1" --query 'Stacks[0].StackStatus' --output text 2>/dev/null || echo "NONE"
+}
+
+WEB_CDN="$(node -p "require('./cdk.json').context.stages['$STAGE'].webCdn !== false")"
+WEB_ASSETS_BUCKET="aeroscope-web-$STAGE-$AWS_ACCOUNT_ID"
+sync_web_assets() {
+  [[ "$WEB_CDN" == "true" ]] && return 0
+  aws_ s3api head-bucket --bucket "$WEB_ASSETS_BUCKET" >/dev/null 2>&1 || { echo "   (web assets bucket not created yet)"; return 0; }
+  echo "== Syncing static build assets to s3://$WEB_ASSETS_BUCKET/_next/static"
+  # Hashed file names: safe to cache for a year; never delete (open pages may still need old ones).
+  aws_ s3 sync ../infra/web/.build/app/.next/static "s3://$WEB_ASSETS_BUCKET/_next/static" \
+    --cache-control "public, max-age=31536000, immutable" --only-show-errors
 }
 
 if [[ -n "$EXECUTE" ]]; then
@@ -43,16 +58,29 @@ if [[ -n "$EXECUTE" ]]; then
   BEFORE="$(stack_status "$STACK")"
   echo "Executing $CS on $STACK ($BEFORE)…"
   aws_ cloudformation execute-change-set --stack-name "$STACK" --change-set-name "$CS"
-  if [[ "$BEFORE" == "REVIEW_IN_PROGRESS" || "$BEFORE" == "NONE" ]]; then
-    aws_ cloudformation wait stack-create-complete --stack-name "$STACK"
-  else
-    aws_ cloudformation wait stack-update-complete --stack-name "$STACK"
+  WAIT=stack-update-complete
+  [[ "$BEFORE" == "REVIEW_IN_PROGRESS" || "$BEFORE" == "NONE" ]] && WAIT=stack-create-complete
+  if ! aws_ cloudformation wait "$WAIT" --stack-name "$STACK"; then
+    echo "!! $STACK did not reach the expected state: $(stack_status "$STACK")" >&2
+    aws_ cloudformation describe-stack-events --stack-name "$STACK" --max-items 8 \
+      --query "StackEvents[?contains(ResourceStatus,'FAILED')].[LogicalResourceId,ResourceStatusReason]" --output text >&2 || true
+    exit 1
   fi
   rm -f "$CS_FILE"
   echo "$STACK: $(stack_status "$STACK")"
+  if [[ "$TARGET" == "Web" ]]; then sync_web_assets; fi
   aws_ cloudformation describe-stacks --stack-name "$STACK" --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output table
   exit 0
 fi
+
+
+if [[ "${SKIP_WEB_BUILD:-}" != "1" && -z "$EXECUTE" ]]; then
+  echo "== Building the website bundle (Next.js standalone for Lambda)"
+  if [[ "$WEB_CDN" != "true" ]]; then export NEXT_ASSET_PREFIX="https://$WEB_ASSETS_BUCKET.s3.$REGION.amazonaws.com"; fi
+  ../infra/web/build.sh
+fi
+
+sync_web_assets
 
 echo "== Synthesizing (local only; no AWS calls)"
 rm -rf cdk.out
@@ -61,6 +89,7 @@ CDK_OUTDIR=cdk.out CDK_CONTEXT_JSON="$(node -p "JSON.stringify({...require('./cd
 mkdir -p "$STATE_DIR"
 
 for STACK in "${STACKS[@]}"; do
+  [[ -f "cdk.out/$STACK.template.json" ]] || { echo "== $STACK: not synthesized, skipped"; continue; }
   echo
   echo "== $STACK: uploading assets to s3://$BUCKET"
   # Each line: <source path> <packaging> <object key>
@@ -98,6 +127,10 @@ for STACK in "${STACKS[@]}"; do
   [[ "$STATUS" == "NONE" || "$STATUS" == "REVIEW_IN_PROGRESS" ]] && TYPE=CREATE
   if [[ "$TYPE" == "CREATE" && "$STACK" == *-App ]] && [[ "$(stack_status "Aeroscope-$STAGE-Data")" != *COMPLETE ]]; then
     echo "   App stack waits for the Data stack: execute Data first, then re-run this script."
+    continue
+  fi
+  if [[ "$TYPE" == "CREATE" && "$STACK" == *-Web ]] && [[ "$(stack_status "Aeroscope-$STAGE-App")" != *COMPLETE ]]; then
+    echo "   Web stack waits for the App stack: execute App first, then re-run this script."
     continue
   fi
   CS="aeroscope-$(date -u +%Y%m%d%H%M%S)"

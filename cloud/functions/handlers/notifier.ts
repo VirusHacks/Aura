@@ -10,6 +10,7 @@ import type { EventBridgeEvent } from "aws-lambda";
 import type { DomainEventDetail, PollutionAlert } from "../../../types/api";
 import { DynamoAlertsRepo, DynamoUsersRepo } from "../repo/dynamo";
 import type { AlertsRepo, UsersRepo } from "../repo/types";
+import { fromQueue } from "../shared/queue";
 import { log, metric } from "../shared/log";
 import { type PushSender, SnsPushSender } from "../services/push";
 
@@ -56,7 +57,7 @@ export function makeNotifier(deps: { users: UsersRepo; alerts: AlertsRepo; push:
 }
 
 let notifier: ReturnType<typeof makeNotifier> | null = null;
-export async function handler(event: EventBridgeEvent<string, DomainEventDetail<{ alert: PollutionAlert }>>) {
+async function handleOne(event: EventBridgeEvent<string, DomainEventDetail<{ alert: PollutionAlert }>>) {
   const pushConfigured = Boolean(process.env.APNS_PLATFORM_ARN_SANDBOX || process.env.APNS_PLATFORM_ARN_PRODUCTION);
   notifier ??= makeNotifier({
     users: new DynamoUsersRepo(process.env.USERS_TABLE!),
@@ -65,3 +66,7 @@ export async function handler(event: EventBridgeEvent<string, DomainEventDetail<
   });
   return notifier(event);
 }
+
+
+/** Invoked from the SQS queue (bounded concurrency) or directly by EventBridge. */
+export const handler = fromQueue(handleOne);

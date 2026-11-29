@@ -5,6 +5,7 @@
  */
 import type { AlertPreferences, DeviceTokenStatus, PollutionAlert, Scenario } from "../../../types/api";
 import type { ZoneDataset } from "../../../types/air-quality";
+import type { LiveHistoryPoint, LiveSnapshot } from "../../../types/live";
 import type { TripRecord } from "../domain/trips";
 
 export interface ZoneTransition {
@@ -108,4 +109,14 @@ export interface CityRepo {
   loadDataset(): Promise<ZoneDataset | null>;
   /** The scenario most recently saved from the 3D dashboard, with its time. */
   latestScenario(): Promise<{ scenario: Scenario; savedAt: string } | null>;
+}
+
+/** Live air-quality snapshots written by the ingestion Lambda. */
+export interface AirRepo {
+  /** The most recent snapshot, or null before the first ingestion. */
+  latest(): Promise<LiveSnapshot | null>;
+  /** Stores `snapshot` as the latest and as a compact history entry kept `historyDays`. */
+  put(snapshot: LiveSnapshot, historyDays: number): Promise<void>;
+  /** Compact history points since `sinceIso`, oldest first. */
+  history(sinceIso: string): Promise<LiveHistoryPoint[]>;
 }

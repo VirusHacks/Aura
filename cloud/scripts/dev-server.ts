@@ -22,6 +22,7 @@ import { tripRoutes } from "../functions/app/trips";
 import { normalizeScenario } from "../functions/domain/city";
 import { ZoneGraphRoutingProvider } from "../functions/domain/routing/zone-graph";
 import {
+  MemoryAirRepo,
   MemoryAlertsRepo,
   MemoryCityRepo,
   MemoryIdempotencyRepo,
@@ -30,6 +31,7 @@ import {
   MemoryUsersRepo,
 } from "../functions/repo/memory";
 import { type DomainEvent, MemoryEventPublisher } from "../functions/services/events";
+import { buildLiveSnapshot } from "../../lib/live-data/snapshot";
 
 process.env.METRICS_DISABLED = "1";
 process.env.AEROSCOPE_DEV_MODE = "1";
@@ -41,9 +43,31 @@ const forward = (e: DomainEvent) => {
   for (const res of streams.get(e.detail.userId) ?? []) res.write(`data: ${JSON.stringify(e.detail.envelope)}\n\n`);
 };
 
+// Live air quality: the same ingestion library the AWS Lambda runs, refreshed every 30 minutes.
+// Set AEROSCOPE_LIVE=0 to stay on the deterministic scenario model (e.g. for scripted demos).
+const air = new MemoryAirRepo();
+async function ingest() {
+  try {
+    const snapshot = await buildLiveSnapshot({
+      pipeline: "local",
+      keys: { openaq: process.env.OPENAQ_API_KEY || undefined, dataGovIn: process.env.DATA_GOV_IN_API_KEY || undefined, firms: process.env.FIRMS_MAP_KEY || undefined },
+    });
+    await air.put(snapshot);
+    console.log(`live snapshot: ${snapshot.measuredZones}/${snapshot.zones.length} zones measured, ${snapshot.stations.length} stations`);
+  } catch (err) {
+    console.warn(`live snapshot failed (scenario model stays in use): ${(err as Error).message}`);
+  }
+}
+const liveEnabled = process.env.AEROSCOPE_LIVE !== "0";
+if (liveEnabled) {
+  void ingest();
+  setInterval(ingest, 30 * 60_000).unref();
+}
+
 const ctx: AppContext = {
   config: { ...configFromEnv(), devMode: true, realtime: null, webUrl: process.env.WEB_URL ?? "http://localhost:3000" },
   city: new MemoryCityRepo(),
+  ...(liveEnabled ? { air } : {}),
   trips: new MemoryTripsRepo(),
   alerts: new MemoryAlertsRepo(),
   users: new MemoryUsersRepo(),

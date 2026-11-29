@@ -6,6 +6,7 @@
  */
 import type { EventBridgeEvent } from "aws-lambda";
 import type { DomainEventDetail } from "../../../types/api";
+import { fromQueue } from "../shared/queue";
 import { log, metric } from "../shared/log";
 import { AppSyncEventsPublisher, type RealtimePublisher } from "../services/realtime";
 
@@ -28,9 +29,13 @@ export function makeRealtimeHandler(publisher: RealtimePublisher) {
 }
 
 let handlerImpl: ReturnType<typeof makeRealtimeHandler> | null = null;
-export async function handler(event: EventBridgeEvent<string, DomainEventDetail>) {
+async function handleOne(event: EventBridgeEvent<string, DomainEventDetail>) {
   handlerImpl ??= makeRealtimeHandler(
     new AppSyncEventsPublisher(process.env.APPSYNC_HTTP_DOMAIN!, process.env.APPSYNC_NAMESPACE ?? "aeroscope", process.env.AWS_REGION ?? "us-east-1"),
   );
   return handlerImpl(event);
 }
+
+
+/** Invoked from the SQS queue (bounded concurrency) or directly by EventBridge. */
+export const handler = fromQueue(handleOne);

@@ -1,6 +1,6 @@
-# How AEROSCOPE runs on AWS
+# How Aura runs on AWS
 
-AEROSCOPE is three CloudFormation stacks defined with AWS CDK in [`cloud/`](../cloud/), deployed in **ap-south-1 (Mumbai)**:
+Aura is three CloudFormation stacks defined with AWS CDK in [`cloud/`](../cloud/), deployed in **ap-south-1 (Mumbai)**:
 
 | Stack | What it holds |
 |---|---|
@@ -88,4 +88,4 @@ Every change goes through a CloudFormation change set that is printed for review
 
 ## History
 
-AEROSCOPE started with a small SAM data API in [`infra/`](../infra/) (zone baselines and saved scenarios) and a SAM watch backend in [`watch/backend/`](../watch/backend/). Both are superseded by the CDK app above and kept for reference; `watch/backend` still serves as the offline development server for the watch.
+Aura started with a small SAM data API in [`infra/`](../infra/) (zone baselines and saved scenarios) and a SAM watch backend in [`watch/backend/`](../watch/backend/). Both are superseded by the CDK app above and kept for reference; `watch/backend` still serves as the offline development server for the watch.

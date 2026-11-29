@@ -1,6 +1,6 @@
 import Foundation
 
-// Request and response bodies of the AEROSCOPE watch API (see docs/API.md).
+// Request and response bodies of the Aura watch API (see docs/API.md).
 
 public struct HealthResponse: Codable, Hashable, Sendable {
     public var status: String

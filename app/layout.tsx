@@ -28,7 +28,7 @@ const newsreader = Newsreader({
 });
 
 export const metadata: Metadata = {
-  title: "AEROSCOPE — Delhi Air Intelligence",
+  title: "Aura — Delhi Air Intelligence",
   description:
     "Explore Delhi's air pollution through a living 3D city, get air-quality alerts on Apple Watch and compare routes with lower modelled exposure. Live readings from CPCB / DPCC monitoring stations.",
 };

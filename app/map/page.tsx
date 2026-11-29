@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import AeroscopeApp from "@/components/AeroscopeApp";
 
 export const metadata: Metadata = {
-  title: "Live map — AEROSCOPE",
+  title: "Live map — Aura",
   description:
     "A 3D map of Delhi with live air quality from CPCB / DPCC monitoring stations, a 24 h forecast and satellite fire detections.",
 };
@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 export default function MapPage() {
   return (
     <>
-      <h1 className="sr-only">AEROSCOPE — Delhi Air Intelligence: a 3D map of Delhi with live air quality from CPCB / DPCC monitoring stations</h1>
+      <h1 className="sr-only">Aura — Delhi Air Intelligence: a 3D map of Delhi with live air quality from CPCB / DPCC monitoring stations</h1>
       <AeroscopeApp />
     </>
   );

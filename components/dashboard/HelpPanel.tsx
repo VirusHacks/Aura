@@ -44,7 +44,7 @@ export function HelpPanel() {
   const ref = useDismiss(open, () => setOpen(false));
   if (!open) return null;
   return (
-    <div className="pointer-events-auto fixed inset-0 z-[70] grid place-items-center bg-black/15 p-4" role="dialog" aria-modal="true" aria-label="How to explore AEROSCOPE">
+    <div className="pointer-events-auto fixed inset-0 z-[70] grid place-items-center bg-black/15 p-4" role="dialog" aria-modal="true" aria-label="How to explore Aura">
       <div ref={ref} className="aq-panel-strong aq-rise aq-scroll max-h-[90dvh] w-full max-w-[560px] p-5">
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>

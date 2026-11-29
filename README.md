@@ -1,4 +1,4 @@
-# AEROSCOPE — Delhi Air Intelligence
+# Aura — Delhi Air Intelligence
 
 | | |
 |---|---|
@@ -8,9 +8,11 @@
 | **AWS region** | ap-south-1 (Mumbai) |
 | **Idea brief & build summary** | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) |
 
-AEROSCOPE is an interactive air-pollution awareness platform for Delhi.
+Aura is an interactive air-pollution awareness platform for Delhi.
 
 It combines a 3D digital twin of the city with an Apple Watch companion. The goal is simple: help people understand the air around them and make safer travel decisions.
+
+> Aura was first built under the working name AEROSCOPE; internal code and AWS resource names (`AeroscopeKit`, `Aeroscope-prod-*` stacks, `/aeroscope/…` parameters) still use it.
 
 ## 1. What problem are we tackling?
 
@@ -27,7 +29,7 @@ Air pollution can affect the lungs and heart even when its effects are not immed
 
 ## 2. What are we trying to do?
 
-AEROSCOPE turns air-quality information into something people can explore and act on.
+Aura turns air-quality information into something people can explore and act on.
 
 The web app shows a 3D model of Delhi with pollution zones, landmarks, roads, traffic and environmental layers. Users can select a location and see its live AQI, PM2.5 and PM10 from nearby government monitoring stations, the real weather, the station's gas readings and nearby pollution hotspots.
 
@@ -142,7 +144,7 @@ The 3D city is useful on its own, but the web app and Apple Watch need a shared 
 - **AWS IAM:** Controls which services can access which resources.
 - **AWS CDK and CloudFormation:** Define the infrastructure as code so it can be recreated consistently.
 
-AWS is what makes AEROSCOPE a live system rather than a static visualisation: it collects real air-quality data around the clock and serves it to every device. Instead of every client calculating and storing its own state, the backend can evaluate trips centrally and share the result with the web dashboard, iPhone and watch.
+AWS is what makes Aura a live system rather than a static visualisation: it collects real air-quality data around the clock and serves it to every device. Instead of every client calculating and storing its own state, the backend can evaluate trips centrally and share the result with the web dashboard, iPhone and watch.
 
 Everything runs from one AWS CDK app in [`cloud/`](cloud/README.md): three stacks (Data, App, Web) deployed through reviewed CloudFormation change sets. For the full architecture and a file-by-file guide, see [`docs/aws-integration.md`](docs/aws-integration.md).
 
@@ -150,7 +152,7 @@ Everything runs from one AWS CDK app in [`cloud/`](cloud/README.md): three stack
 
 The main flow is:
 
-![AEROSCOPE architecture](public/architecture.png)
+![Aura architecture](public/architecture.png)
 
 In plain language:
 
@@ -166,7 +168,7 @@ In plain language:
 
 ### Current deployment status
 
-AEROSCOPE is deployed on AWS in ap-south-1 (Mumbai), next to its users and to the CPCB data service (which does not accept connections from US AWS regions). Three CDK stacks run it: Data, App and Web; deployment steps are below. For local development the Next.js server runs the same ingestion library, so a laptop shows the same live data. A What-if mode (scenario simulator) is available as a clearly labelled option, and as the fallback if every live source is unreachable.
+Aura is deployed on AWS in ap-south-1 (Mumbai), next to its users and to the CPCB data service (which does not accept connections from US AWS regions). Three CDK stacks run it: Data, App and Web; deployment steps are below. For local development the Next.js server runs the same ingestion library, so a laptop shows the same live data. A What-if mode (scenario simulator) is available as a clearly labelled option, and as the fallback if every live source is unreachable.
 
 The project also includes a local watch backend for testing trips, alerts, routes and realtime events without deploying AWS.
 
@@ -237,7 +239,7 @@ The deterministic demo journey can be advanced manually or allowed to move autom
 
 ### Deploy to AWS
 
-AEROSCOPE runs on AWS: the CDK app in [`cloud/`](cloud/README.md) is the production backend (ingestion pipeline, data API, trips, alerts, routes, identity, realtime and monitoring).
+Aura runs on AWS: the CDK app in [`cloud/`](cloud/README.md) is the production backend (ingestion pipeline, data API, trips, alerts, routes, identity, realtime and monitoring).
 
 ```bash
 # 1. API keys for the data providers (once per account, encrypted in SSM)
@@ -269,7 +271,7 @@ types/        Shared TypeScript data types
 
 ## 10. Data and product limitations
 
-- Station readings are CPCB's real-time feed, which is published before quality control; AEROSCOPE drops stale and obviously faulty values but cannot correct sensor bias.
+- Station readings are CPCB's real-time feed, which is published before quality control; Aura drops stale and obviously faulty values but cannot correct sensor bias.
 - Zone values are interpolated from stations within 6 km; zones without a fresh station use the CAMS model and are labelled Modelled.
 - Forecasts are the CAMS atmospheric model scaled to current readings, not a bespoke forecast model.
 - Source markers show real places and the nearest station's matching pollutant; they indicate likely contributors, not an emissions inventory or source apportionment.

@@ -54,7 +54,7 @@ struct ActivityView: View {
                 ContentUnavailableView(
                     "Waiting for the watch",
                     systemImage: "applewatch",
-                    description: Text("Open AEROSCOPE on your Apple Watch to share its status.")
+                    description: Text("Open Aura on your Apple Watch to share its status.")
                 )
             }
 

@@ -77,7 +77,7 @@ export function Hero() {
               Explore the city <ArrowRight size={18} aria-hidden />
             </SimulationLink>
             <a href="#overview" className="lp-btn lp-btn--ghost">
-              Discover AEROSCOPE <ArrowDown size={18} aria-hidden />
+              Discover Aura <ArrowDown size={18} aria-hidden />
             </a>
           </div>
         </motion.div>

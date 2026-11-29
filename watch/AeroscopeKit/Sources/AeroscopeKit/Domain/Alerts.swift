@@ -52,7 +52,7 @@ public enum AlertKind: String, Codable, Sendable, Hashable {
 }
 
 public enum AlertOrigin: String, Codable, Sendable, Hashable {
-    /// Evaluated by the AEROSCOPE backend (authoritative when online).
+    /// Evaluated by the Aura backend (authoritative when online).
     case backend
     /// Evaluated on the watch from cached data while offline.
     case device

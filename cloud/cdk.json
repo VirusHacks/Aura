@@ -12,23 +12,6 @@
   "context": {
     "stage": "prod",
     "stages": {
-      "dev": {
-        "region": "us-east-1",
-        "webUrl": "https://pending-web-deploy.invalid",
-        "devOrigins": [
-          "http://localhost:3000"
-        ],
-        "zonesTableName": "",
-        "scenariosTableName": "",
-        "baselineProvenance": "demo",
-        "routing": "amazon-location",
-        "apnsPlatformArnSandbox": "",
-        "apnsPlatformArnProduction": "",
-        "alarmEmail": "",
-        "assetsBucket": "aeroscope-assets-{account}-us-east-1",
-        "logRetentionDays": 14,
-        "locationRetentionDays": 30
-      },
       "prod": {
         "region": "ap-south-1",
         "webUrl": "https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws",

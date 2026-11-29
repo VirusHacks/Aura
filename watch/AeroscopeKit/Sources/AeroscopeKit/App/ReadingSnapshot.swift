@@ -2,7 +2,7 @@ import Foundation
 
 /// Where the reading on screen came from, shown as the LIVE / CACHED / DEMO badge.
 public enum DataStatus: String, Codable, Sendable, Hashable {
-    /// Fetched from the AEROSCOPE backend within the freshness window.
+    /// Fetched from the Aura backend within the freshness window.
     case live
     /// From an earlier fetch, or computed on-device from cached city data.
     case cached
@@ -84,9 +84,9 @@ public enum ReadingIssue: Hashable, Sendable {
 
     public var detail: String {
         switch self {
-        case .backendNotConfigured: "Connect AEROSCOPE in the iPhone app, or switch to Demo."
-        case .locationNotDetermined: "Allow location so AEROSCOPE can match you to a city zone."
-        case .locationDenied: "Enable location for AEROSCOPE in Settings on your watch."
+        case .backendNotConfigured: "Connect Aura in the iPhone app, or switch to Demo."
+        case .locationNotDetermined: "Allow location so Aura can match you to a city zone."
+        case .locationDenied: "Enable location for Aura in Settings on your watch."
         case .locationUnavailable: "No position fix yet. Showing the last known zone."
         case .outsideCoverage(let detail): detail
         case .offline: "Showing saved data. Changes will sync when you reconnect."

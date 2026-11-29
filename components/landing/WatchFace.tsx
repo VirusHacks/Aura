@@ -46,7 +46,7 @@ function Ring({ aqi }: { aqi: number }) {
 }
 
 /**
- * An illustration of the AEROSCOPE watch app's screens (Air, alert sheet and
+ * An illustration of the Aura watch app's screens (Air, alert sheet and
  * Routes), drawn in HTML so it scales and stays crisp. Content mirrors the
  * watch demo; it is not a screenshot.
  */

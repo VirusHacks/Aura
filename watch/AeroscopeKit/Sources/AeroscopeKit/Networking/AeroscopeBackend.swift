@@ -1,6 +1,6 @@
 import Foundation
 
-/// The AEROSCOPE API. `LiveBackendClient` talks HTTPS to API Gateway (Cognito bearer tokens);
+/// The Aura API. `LiveBackendClient` talks HTTPS to API Gateway (Cognito bearer tokens);
 /// `DemoBackend` runs the same contract in-process for deterministic demos.
 public protocol AeroscopeBackend: Sendable {
     var mode: DataSourceMode { get }

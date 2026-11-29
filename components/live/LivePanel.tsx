@@ -90,7 +90,7 @@ function SignInForm() {
     >
       <p className="aq-eyebrow">{view === "sign-up" ? "Create account" : view === "confirm" ? "Confirm email" : "Sign in to link your watch"}</p>
       <p className="text-[11.5px] leading-snug text-[var(--muted)]">
-        Use the same account on the dashboard and the AEROSCOPE watch. {mode === "dev" && "Local dev server: any email works, no password check."}
+        Use the same account on the dashboard and the Aura watch. {mode === "dev" && "Local dev server: any email works, no password check."}
       </p>
       <input className="aq-input" type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
       {view !== "confirm" && (

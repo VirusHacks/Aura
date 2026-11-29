@@ -256,8 +256,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/AeroscopeWatch-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = AEROSCOPE;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "AEROSCOPE matches your position to a Delhi air-quality zone so it can show local readings and warn you about polluted areas on your trip.";
+				INFOPLIST_KEY_CFBundleDisplayName = Aura;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Aura matches your position to a Delhi air-quality zone so it can show local readings and warn you about polluted areas on your trip.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(AEROSCOPE_BUNDLE_PREFIX).companion";
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
@@ -288,8 +288,8 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/AeroscopeWatch-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = AEROSCOPE;
-				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "AEROSCOPE matches your position to a Delhi air-quality zone so it can show local readings and warn you about polluted areas on your trip.";
+				INFOPLIST_KEY_CFBundleDisplayName = Aura;
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "Aura matches your position to a Delhi air-quality zone so it can show local readings and warn you about polluted areas on your trip.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = "$(AEROSCOPE_BUNDLE_PREFIX).companion";
 				INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp = YES;
@@ -320,7 +320,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/AeroscopeCompanion-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = AEROSCOPE;
+				INFOPLIST_KEY_CFBundleDisplayName = Aura;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -350,7 +350,7 @@
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "Config/AeroscopeCompanion-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = AEROSCOPE;
+				INFOPLIST_KEY_CFBundleDisplayName = Aura;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

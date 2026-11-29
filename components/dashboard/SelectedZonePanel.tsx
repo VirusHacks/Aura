@@ -68,7 +68,7 @@ function LiveProvenance({ zone }: { zone: ZoneReading }) {
       {forecast ? (
         <p>CAMS atmospheric-model forecast for this hour, scaled to this zone&apos;s latest station reading.</p>
       ) : recorded ? (
-        <p>Value recorded by the AEROSCOPE pipeline from CPCB / DPCC stations near this zone.</p>
+        <p>Value recorded by the Aura pipeline from CPCB / DPCC stations near this zone.</p>
       ) : measured ? (
         <ul className="space-y-1" aria-label="Contributing monitoring stations">
           {live.stations.map((st) => (

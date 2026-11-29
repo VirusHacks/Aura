@@ -1,4 +1,4 @@
-# AEROSCOPE live AWS backend
+# Aura live AWS backend
 
 The `cloud/` folder contains the larger live backend for trips, alerts, route selection and device communication. It is separate from the smaller `infra/` data API, but it can read the zone and scenario tables created there.
 
@@ -34,7 +34,7 @@ Lambda functions read and write DynamoDB tables for trips, alerts, users, idempo
 
 ### Route recommendations
 
-The route service can call Amazon Location Service for route candidates. AEROSCOPE then scores those candidates against zone AQI values, estimated exposure and the user's travel mode.
+The route service can call Amazon Location Service for route candidates. Aura then scores those candidates against zone AQI values, estimated exposure and the user's travel mode.
 
 ### Events, notifications and realtime updates
 
@@ -96,7 +96,7 @@ Every provider call is charged to a per-provider budget (`lib/live-data/budget.t
 
 ## Deployment
 
-The CDK entry point is `bin/aeroscope.ts`. This CDK app is AEROSCOPE's production backend; the older SAM templates in `infra/` and `watch/backend/` are superseded by it.
+The CDK entry point is `bin/aeroscope.ts`. This CDK app is Aura's production backend; the older SAM templates in `infra/` and `watch/backend/` are superseded by it.
 
 ```bash
 cd cloud

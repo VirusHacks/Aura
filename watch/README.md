@@ -1,6 +1,6 @@
-# AEROSCOPE Watch
+# Aura Watch
 
-Native Apple Watch app (with a minimal iPhone companion and backend) for AEROSCOPE,
+Native Apple Watch app (with a minimal iPhone companion and backend) for Aura,
 the Delhi air-quality digital twin. Start a trip, and the watch matches your position
 (or a simulated one) to a zone of the 3D city, warns you before you walk into poor
 air, offers a cleaner route, and reports every step to the backend so the dashboard
@@ -30,7 +30,7 @@ Nothing outside `watch/` was changed. The web app and its `infra/` stack are use
    current zone and AQI, destination and next zone, time-weighted average and peak
    exposure, zones, alerts, reroutes; Pause / Resume / End.
 3. **Alert** (sheet, haptic) — "Poor air ahead", AQI, zone, PM2.5, CPCB health
-   advice, origin (AEROSCOPE / OFFLINE ESTIMATE / DEMO). Actions: **Cleaner route**,
+   advice, origin (Aura / OFFLINE ESTIMATE / DEMO). Actions: **Cleaner route**,
    **Got it**, **Dismiss**.
 4. **Routes** — current vs cleaner route: via-zones, distance, minutes, average and
    peak AQI, exposure reduction. **Take cleaner route** updates the trip, the backend
@@ -111,7 +111,7 @@ Enter `WatchApiUrl` and the key in the iPhone app. Optional parameters:
 
 Includes: API Gateway (API key + usage plan, X-Ray), one Lambda, a DynamoDB single
 table with TTL and PITR, 14-day logs, a Lambda-errors alarm, and EMF metrics in
-`Aeroscope/Watch` (`AlertsRaised`, `PushesSent`, `PushFailures`, `AuthFailures`, …).
+`Aura/Watch` (`AlertsRaised`, `PushesSent`, `PushFailures`, `AuthFailures`, …).
 SNS permissions are scoped to the configured platform applications and their device
 endpoints, and are omitted when push is off. `cfn-lint` passes.
 

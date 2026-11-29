@@ -1,4 +1,4 @@
-# AEROSCOPE — Campus to Cloud submission
+# Aura — Campus to Cloud submission
 
 ## Links
 
@@ -17,7 +17,7 @@
 
 **Who it is for.** Anyone moving through Delhi, starting with daily commuters and people sensitive to air pollution.
 
-**How it works.** AEROSCOPE collects readings from Delhi's government monitoring stations (CPCB / DPCC) every 30 minutes on AWS, maps them onto 17 neighbourhoods and shows them on an interactive 3D map of the city:
+**How it works.** Aura collects readings from Delhi's government monitoring stations (CPCB / DPCC) every 30 minutes on AWS, maps them onto 17 neighbourhoods and shows them on an interactive 3D map of the city:
 
 - every neighbourhood's current AQI, the stations it comes from and their gas readings (NO₂ points to traffic, SO₂ to industry and fuel burning);
 - the last 24 hours as recorded and the next 24 hours of forecast, with the cleanest time to travel;
@@ -43,7 +43,7 @@ A clearly labelled What-if mode lets anyone explore how the city responds to wea
 | AWS Systems Manager Parameter Store | Data-provider API keys as encrypted SecureStrings |
 | Amazon API Gateway | Public data API and authenticated trip API for the web, iPhone and watch |
 | Amazon Cognito | Sign-in for the dashboard, iPhone and watch (watch paired by code) |
-| Amazon Location Service | Real route candidates, scored by AEROSCOPE for pollution exposure |
+| Amazon Location Service | Real route candidates, scored by Aura for pollution exposure |
 | Amazon SQS | Buffers events so delivery is batched with bounded concurrency; dead-letter queues |
 | AWS AppSync Events | Realtime updates from the watch to the dashboard |
 | Amazon CloudWatch | Logs, traces, an operations dashboard and alarms (including stale live data) |

@@ -114,7 +114,7 @@ public enum LocateResult: Hashable, Sendable {
 
 /// Associates a coordinate with the nearest digital-twin zone.
 public struct ZoneLocator: Sendable {
-    /// Beyond this distance from every zone anchor a point is outside AEROSCOPE's Delhi coverage.
+    /// Beyond this distance from every zone anchor a point is outside Aura's Delhi coverage.
     public static let coverageRadiusKm = 5.0
 
     private let anchored: [(zone: ZoneBaseline, geo: GeoPoint)]

@@ -50,7 +50,7 @@ struct HomeView: View {
 
     private func header(now: Date) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("AEROSCOPE")
+            Text("AURA")
                 .font(.system(.caption2, design: .rounded).weight(.heavy))
                 .tracking(1.5)
                 .foregroundStyle(.secondary)

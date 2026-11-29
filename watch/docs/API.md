@@ -1,4 +1,4 @@
-# AEROSCOPE watch API (v1)
+# Aura watch API (v1)
 
 > **Production:** the watch and iPhone apps talk to the CDK backend in [`cloud/`](../../cloud/README.md)
 > (`ApiUrl` stack output), authenticated with Cognito JWTs (`Authorization: Bearer …`) instead of the

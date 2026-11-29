@@ -39,13 +39,13 @@ struct StatusView: View {
                     title: "Watch location",
                     status: model.watchSummary?.locationAuthorization.label ?? "Unknown",
                     ok: model.watchSummary?.locationAuthorization.isAuthorized == true,
-                    guidance: "Needed to match you to a Delhi zone. On the watch: Settings → Privacy & Security → Location Services → AEROSCOPE → While Using."
+                    guidance: "Needed to match you to a Delhi zone. On the watch: Settings → Privacy & Security → Location Services → Aura → While Using."
                 )
                 PermissionGuidance(
                     title: "Watch notifications",
                     status: model.watchSummary?.notificationAuthorization.label ?? "Unknown",
                     ok: model.watchSummary?.notificationAuthorization == .authorized,
-                    guidance: "Needed for warnings when the app isn't open. In the Watch app on iPhone: Notifications → AEROSCOPE."
+                    guidance: "Needed for warnings when the app isn't open. In the Watch app on iPhone: Notifications → Aura."
                 )
                 LabeledContent("Push registration", value: model.watchSummary?.pushRegistered == true ? "Registered" : "Not registered")
             } header: {
@@ -75,7 +75,7 @@ struct StatusView: View {
                 }
             }
         }
-        .navigationTitle("AEROSCOPE")
+        .navigationTitle("Aura")
         .refreshable {
             model.requestWatchSummary()
             await model.testConnection()

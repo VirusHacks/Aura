@@ -1,4 +1,4 @@
-# AEROSCOPE watch backend
+# Aura watch backend
 
 Trips, location evaluation, pollution alerts, cleaner-route comparison and APNs push
 for the Apple Watch app. Contract: [`../docs/API.md`](../docs/API.md).
@@ -7,7 +7,7 @@ for the Apple Watch app. Contract: [`../docs/API.md`](../docs/API.md).
 | --- | --- |
 | `src/engine.mjs` | AQI bands, scenario model, geo matching, route planner, alert rules — mirrors `AeroscopeKit` |
 | `src/app.mjs` | HTTP-agnostic API (routing, validation, idempotency, side effects) |
-| `src/store.mjs` | `MemoryStore` (dev/tests) and `DynamoStore` (single table + existing AEROSCOPE tables) |
+| `src/store.mjs` | `MemoryStore` (dev/tests) and `DynamoStore` (single table + existing Aura tables) |
 | `src/notify.mjs` | SNS → APNs push, AppSync Events publish, CloudWatch EMF metrics |
 | `src/lambda.mjs` | API Gateway proxy adapter |
 | `src/data/delhi-zones.json` | Zone baselines + geo anchors + road links (identical to the watch app's copy; a test enforces it) |

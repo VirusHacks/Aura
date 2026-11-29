@@ -89,7 +89,7 @@ struct OriginTag: View {
         let (text, color): (String, Color) = switch alert.origin {
         case .demo: ("DEMO", DataStatus.demo.tint)
         case .device: ("OFFLINE ESTIMATE", DataStatus.cached.tint)
-        case .backend: ("AEROSCOPE", DataStatus.live.tint)
+        case .backend: ("AURA", DataStatus.live.tint)
         }
         Text(text)
             .font(.system(.caption2, design: .rounded).weight(.semibold))

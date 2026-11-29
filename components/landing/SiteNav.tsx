@@ -20,7 +20,7 @@ export function Wordmark() {
         <path d="M5 15.5c2.4-2.6 4.6-2.6 7 0s4.6 2.6 7 0" fill="none" stroke="var(--cyan)" strokeWidth="1.8" strokeLinecap="round" />
         <path d="M7 10.5c2-2 4-2 6 0s4 2 6 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.5" />
       </svg>
-      AEROSCOPE
+      AURA
     </span>
   );
 }
@@ -101,7 +101,7 @@ export function SiteNav() {
     <>
       <header className="lp-nav" data-scrolled={scrolled || undefined} data-tone={dark ? "dark" : "light"}>
         <nav aria-label="Main" className="lp-container lp-nav__inner">
-          <a href="#top" aria-label="AEROSCOPE, back to top">
+          <a href="#top" aria-label="Aura, back to top">
             <Wordmark />
           </a>
           <div className="lp-nav__links">

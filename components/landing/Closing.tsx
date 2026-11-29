@@ -19,7 +19,7 @@ export function Closing() {
           <SimulationLink className="lp-preview" aria-label="Open the live map">
             <Image
               src={cityShot}
-              alt="The full AEROSCOPE map of Delhi, from the Yamuna to the industrial west, with landmarks, metro and traffic"
+              alt="The full Aura map of Delhi, from the Yamuna to the industrial west, with landmarks, metro and traffic"
               fill
               sizes="(min-width: 1360px) 1264px, 100vw"
             />
@@ -32,7 +32,7 @@ export function Closing() {
         <div className="lp-close__grid">
           <Reveal>
             <p className="lp-lede" style={{ maxWidth: "44ch" }}>
-              AEROSCOPE turns a single city-wide number into a map you can walk through. It shows where Delhi&rsquo;s air is
+              Aura turns a single city-wide number into a map you can walk through. It shows where Delhi&rsquo;s air is
               worse and why, warns you on your wrist before you walk into it, and helps you find a cleaner way across the city.
             </p>
           </Reveal>
@@ -83,7 +83,7 @@ export function Footer() {
           </div>
         </div>
         <div className="lp-footer__base lp-note">
-          <span>AEROSCOPE</span>
+          <span>AURA</span>
           <a href="#top">Back to top</a>
         </div>
       </div>

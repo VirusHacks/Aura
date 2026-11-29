@@ -28,7 +28,7 @@ export function Logo() {
         <path d="M7 10.5c2-2 4-2 6 0s4 2 6 0" fill="none" stroke="var(--ink)" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
       </svg>
       <div className="whitespace-nowrap leading-none">
-        <div className="text-[13.5px] font-bold tracking-[0.18em] text-[var(--ink)]">AEROSCOPE</div>
+        <div className="text-[13.5px] font-bold tracking-[0.18em] text-[var(--ink)]">AURA</div>
         <div className="mt-[3px] text-[8px] font-semibold tracking-[0.16em] text-[var(--muted)] sm:text-[8.5px] sm:tracking-[0.2em]">DELHI AIR INTELLIGENCE</div>
       </div>
     </div>
@@ -255,7 +255,7 @@ export function DataStatus() {
             (stale or faulty readings dropped). A zone with no fresh station uses the CAMS atmospheric model and is marked MODELLED.
           </p>
           <p>
-            <strong className="text-[var(--ink)]">Timeline:</strong> past hours are what the AEROSCOPE pipeline recorded; future hours are the CAMS forecast scaled to each zone&apos;s latest reading.
+            <strong className="text-[var(--ink)]">Timeline:</strong> past hours are what the Aura pipeline recorded; future hours are the CAMS forecast scaled to each zone&apos;s latest reading.
           </p>
           <p>
             <strong className="text-[var(--ink)]">Weather &amp; fires:</strong> Open-Meteo (temperature, wind) and NASA FIRMS satellite fire detections.
@@ -332,7 +332,7 @@ export function TopNavigation() {
   const [mobileSearch, setMobileSearch] = useState(false);
   return (
     <header className="aq-panel pointer-events-auto absolute inset-x-3 top-3 z-40 flex h-[52px] items-center gap-1.5 px-2.5 sm:gap-2">
-      <Link href={ROUTES.home} aria-label="AEROSCOPE home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
+      <Link href={ROUTES.home} aria-label="Aura home" className="rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]">
         <Logo />
       </Link>
       <div className="mx-1 hidden h-6 w-px bg-[var(--line)] md:block" />

@@ -1,5 +1,5 @@
 /**
- * AEROSCOPE API contract, version 1.
+ * Aura API contract, version 1.
  *
  * Shared by the Lambda functions (cloud/functions), the Next.js dashboard and
  * mirrored by the Swift `Codable` models in watch/AeroscopeKit/Networking.

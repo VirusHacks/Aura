@@ -59,6 +59,17 @@ describe("live air quality in the API", () => {
     expect(cp).toMatchObject({ source: "DEMO", isDemo: true }); // not in the snapshot → scenario model, still labelled
   });
 
+  it("reports live data in /v1/health so clients never show demo labels for live readings", async () => {
+    const w = liveWorld(snapshot(T0, [zone("z-cc", 412)]));
+    const health = (await w.call("GET", "/v1/health", { user: null })).body as { provenance: string; scenario: { label: string } };
+    expect(health.provenance).toBe("verified");
+    expect(health.scenario.label).toMatch(/^Live air quality · \d{2}:\d{2} IST$/);
+    const offline = liveWorld(null);
+    const h2 = (await offline.call("GET", "/v1/health", { user: null })).body as { provenance: string; scenario: { label: string } };
+    expect(h2.provenance).toBe("demo");
+    expect(h2.scenario.label).not.toMatch(/^Live/);
+  });
+
   it("ignores a stale snapshot (older than 2 h) and falls back to the labelled scenario model", async () => {
     const w = liveWorld(snapshot(new Date(T0.getTime() - 3 * 3600_000), [zone("z-cc", 412)]));
     const cur = (await w.call("GET", "/v1/air-quality/current?zoneId=z-cc", { user: null })).body as CurrentReadingResponse;

@@ -176,7 +176,7 @@ function AlertsMenu() {
 }
 
 const LIGHTING_OPTIONS: { id: LightingMode; label: string; icon: typeof Sun; hint: string }[] = [
-  { id: "auto", label: "Follow clock", icon: Sunrise, hint: "Lighting tracks simulated time" },
+  { id: "auto", label: "Follow clock", icon: Sunrise, hint: "Lighting follows the time shown on the map" },
   { id: "day", label: "Day", icon: Sun, hint: "Bright sky, soft shadows" },
   { id: "sunset", label: "Sunset", icon: Sunset, hint: "Warm, low sun" },
   { id: "night", label: "Night", icon: Moon, hint: "Street & window lights" },

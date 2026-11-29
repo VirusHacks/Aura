@@ -11,8 +11,9 @@ import type {
   HealthResponse,
   PairingStartResponse,
   PairingStatusResponse,
+  Scenario,
 } from "../../../types/api";
-import { airQualityZone, withLabel, zoneReading } from "../domain/city";
+import { type City, airQualityZone, readingsLabel, withLabel, zoneReading } from "../domain/city";
 import { resolveLocation } from "../domain/evaluate";
 import { PAIRING_TTL_SECONDS, hashSecret, newCode, newSecret, secretMatches } from "../domain/pairing";
 import { HttpError, badRequest, notFound } from "../shared/errors";
@@ -21,6 +22,11 @@ import * as v from "../shared/validation";
 import { type AppContext, activeScenario, loadCity, need } from "./context";
 import { type ApiRequest, type Route, ok } from "./http";
 
+/** The active scenario, labelled with what actually produced the readings (the live pipeline when fresh). */
+function labelled(city: City, scenario: Scenario) {
+  return { ...withLabel(scenario), label: readingsLabel(city, scenario) };
+}
+
 async function health(_req: ApiRequest, ctx: AppContext) {
   const now = ctx.clock();
   const city = await loadCity(ctx);
@@ -28,8 +34,8 @@ async function health(_req: ApiRequest, ctx: AppContext) {
     status: "ok",
     version: ctx.config.version,
     stage: ctx.config.stage,
-    provenance: city.dataset.provenance,
-    scenario: withLabel(await activeScenario(ctx, now)),
+    provenance: city.live ? "verified" : city.dataset.provenance,
+    scenario: labelled(city, await activeScenario(ctx, now)),
     push: Boolean(ctx.config.push.sandboxArn || ctx.config.push.productionArn),
     realtime: Boolean(ctx.config.realtime),
     routing: ctx.config.routing,
@@ -58,7 +64,7 @@ async function city(_req: ApiRequest, ctx: AppContext) {
   const c = await loadCity(ctx);
   return ok({
     dataset: { ...c.dataset, links: ZONE_LINKS },
-    scenario: withLabel(await activeScenario(ctx, now)),
+    scenario: labelled(c, await activeScenario(ctx, now)),
     generatedAt: now.toISOString(),
   });
 }
@@ -69,8 +75,8 @@ async function zones(_req: ApiRequest, ctx: AppContext) {
   const scenario = await activeScenario(ctx, now);
   const body: AirQualityZonesResponse = {
     zones: c.dataset.zones.map((z) => airQualityZone(z, scenario, c.dataset.provenance, now.toISOString(), c.live)),
-    scenario: withLabel(scenario),
-    sourceLabel: c.dataset.sourceLabel,
+    scenario: labelled(c, scenario),
+    sourceLabel: c.live ? "CPCB / DPCC monitoring stations (live), CAMS model where no station is near" : c.dataset.sourceLabel,
     generatedAt: now.toISOString(),
   };
   return ok(body);
@@ -81,7 +87,7 @@ async function zone(req: ApiRequest, ctx: AppContext) {
   const c = await loadCity(ctx);
   const z = c.byId.get(v.id(req.params.zoneId, "zoneId")) ?? notFound("Unknown zone");
   const scenario = await activeScenario(ctx, now);
-  return ok({ zone: airQualityZone(z, scenario, c.dataset.provenance, now.toISOString(), c.live), scenario: withLabel(scenario) });
+  return ok({ zone: airQualityZone(z, scenario, c.dataset.provenance, now.toISOString(), c.live), scenario: labelled(c, scenario) });
 }
 
 /** Reading at a GPS fix (`lat`,`lon`) or zone (`zoneId`). Spec "nearby" maps here. */
@@ -98,7 +104,7 @@ async function current(req: ApiRequest, ctx: AppContext) {
   const body: CurrentReadingResponse = {
     reading: zoneReading(c.byId.get(match.zoneId)!, scenario, c.dataset.provenance, c.live),
     match,
-    scenario: withLabel(scenario),
+    scenario: labelled(c, scenario),
     generatedAt: now.toISOString(),
   };
   return ok(body);

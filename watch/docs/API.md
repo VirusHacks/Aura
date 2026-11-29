@@ -1,5 +1,14 @@
 # AEROSCOPE watch API (v1)
 
+> **Production:** the watch and iPhone apps talk to the CDK backend in [`cloud/`](../../cloud/README.md)
+> (`ApiUrl` stack output), authenticated with Cognito JWTs (`Authorization: Bearer …`) instead of the
+> API-key headers below. Readings come from the **live pipeline** (CPCB / DPCC stations, CAMS where no
+> station is near): they have `"simulated": false` and `"provenance": "verified"`, and alerts raised
+> from them have `"source": "LIVE"`. Readings fall back to the scenario model (`"simulated": true`)
+> only when no live snapshot younger than 2 h exists. Extra public reads: `GET /v1/air/live` and
+> `GET /v1/air/history?hours=24`. The route shapes below are shared by both backends; this document
+> also covers the local Node development server (`backend/dev-server.mjs`).
+
 Contract between the Apple Watch / iPhone apps (`AeroscopeKit/Networking`) and the
 watch backend (`backend/src/app.mjs`). Both sides are tested against it: Swift unit
 tests stub it, `LiveContractTests` drives the real Swift client against the running
@@ -26,8 +35,8 @@ for `backend/dev-server.mjs`.
 - Public (no user credentials, still behind the API key): `health`, `city`, `air-quality/current`, `routes/compare`, `GET scenario`.
 - `category` fields are informational. Clients always derive the category from `aqi`
   with the Indian AQI bands (0–50 Good … 401–500 Severe).
-- Every reading derived from the scenario model has `"simulated": true`;
-  `provenance` is `demo` unless the baseline table is marked `verified`.
+- Live readings have `"simulated": false` and `"provenance": "verified"`. Readings derived from the
+  scenario model (fallback, local dev server, What-if) have `"simulated": true`.
 
 ## Read-only
 

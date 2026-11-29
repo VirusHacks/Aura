@@ -91,7 +91,7 @@ curl -X POST localhost:8787/v1/trips/<tripId>/simulate -H 'x-aeroscope-user: <us
 ## Deploy the backend (AWS)
 
 `backend/template.yaml` is a separate SAM stack that **reads** the existing stack's
-tables; it does not modify `infra/`. Not deployed or verified from this environment.
+tables; it does not modify `infra/`. Superseded by the CDK backend in `cloud/`, which the watch uses in production.
 
 ```bash
 cd watch/backend

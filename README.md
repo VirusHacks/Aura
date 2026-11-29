@@ -1,6 +1,12 @@
 # AEROSCOPE — Delhi Air Intelligence
 
-**Live:** [bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws](https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws) · live map at [`/map`](https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws/map) · runs on AWS in **ap-south-1 (Mumbai)**
+| | |
+|---|---|
+| **Live prototype** | [bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws](https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws) |
+| **Live 3D map** | [`/map`](https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws/map) |
+| **Public data API** | [`/v1/air/live`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/live) · [`/v1/air/history`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/history?hours=24) · [`/v1/health`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/health) |
+| **AWS region** | ap-south-1 (Mumbai) |
+| **Idea brief & build summary** | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) |
 
 AEROSCOPE is an interactive air-pollution awareness platform for Delhi.
 
@@ -120,7 +126,7 @@ The 3D city is useful on its own, but the web app and Apple Watch need a shared 
 
 ### What each AWS service does
 
-- **AWS Amplify Hosting / CloudFront:** Hosts and delivers the web application.
+- **AWS Lambda (web) + Amazon S3:** Runs the Next.js website (Lambda function URL with response streaming); static build assets are served from S3. CloudFront is ready to switch on once the new account is cleared for it.
 - **Amazon Cognito:** Signs users in and keeps user trip data associated with the right account.
 - **Amazon API Gateway:** Provides secure HTTP endpoints for the web app, iPhone and watch.
 - **AWS Lambda:** Runs the application logic for trips, AQI evaluation, alerts and route comparison.
@@ -128,7 +134,8 @@ The 3D city is useful on its own, but the web app and Apple Watch need a shared 
 - **Amazon S3:** Archives every ingested snapshot (station observations included) for audit and analysis.
 - **AWS Systems Manager Parameter Store:** Holds the data-provider API keys as encrypted SecureStrings.
 - **Amazon Location Service:** Provides route candidates and geographic routing information.
-- **Amazon EventBridge:** Connects important events, such as alerts and route changes, to backend workflows.
+- **Amazon EventBridge:** Runs the 30-minute ingestion schedule and routes domain events (alerts, route changes, trip updates) to their consumers.
+- **Amazon SQS:** Buffers those events so the realtime publisher and notifier process them in batches with bounded concurrency; dead-letter queues keep failures.
 - **Amazon SNS and APNs:** Deliver pollution alerts to Apple devices when configured.
 - **AWS AppSync Events:** Sends realtime trip, avatar, alert and route updates to subscribed clients.
 - **Amazon CloudWatch:** Provides logs, metrics and alarms for monitoring the system.
@@ -137,12 +144,7 @@ The 3D city is useful on its own, but the web app and Apple Watch need a shared 
 
 AWS is what makes AEROSCOPE a live system rather than a static visualisation: it collects real air-quality data around the clock and serves it to every device. Instead of every client calculating and storing its own state, the backend can evaluate trips centrally and share the result with the web dashboard, iPhone and watch.
 
-The AWS work is split into two layers:
-
-1. The base data API in [`infra/README.md`](infra/README.md) serves shared zones and scenario snapshots.
-2. The live backend in [`cloud/README.md`](cloud/README.md) adds identity, trips, alerts, routes, notifications and realtime updates.
-
-For a file-by-file explanation of how these layers were connected, see [`docs/aws-integration.md`](docs/aws-integration.md).
+Everything runs from one AWS CDK app in [`cloud/`](cloud/README.md): three stacks (Data, App, Web) deployed through reviewed CloudFormation change sets. For the full architecture and a file-by-file guide, see [`docs/aws-integration.md`](docs/aws-integration.md).
 
 ## 6. Architecture
 
@@ -152,11 +154,12 @@ The main flow is:
 
 In plain language:
 
+0. Every 30 minutes EventBridge runs the ingestion Lambda, which pulls CPCB / OpenAQ stations, the CAMS model and NASA fire detections, and stores the result in DynamoDB and S3.
 1. The watch or web dashboard sends a trip, location or route request.
 2. API Gateway receives the request and Lambda runs the business logic.
-3. Lambda reads and writes shared state in DynamoDB.
+3. Lambda reads the latest live readings and writes shared state in DynamoDB.
 4. Amazon Location can provide route alternatives.
-5. EventBridge forwards important events such as pollution alerts.
+5. EventBridge forwards important events such as pollution alerts, through SQS queues.
 6. SNS/APNs can notify the watch.
 7. AppSync Events can update the web dashboard in realtime.
 8. CloudWatch records logs and metrics so the system can be monitored.
@@ -169,18 +172,12 @@ The project also includes a local watch backend for testing trips, alerts, route
 
 ## 7. Future scope
 
-The next improvements are:
-
-- Connect the product to verified live monitoring data.
-- Add more Delhi zones and improve geographic accuracy.
-- Complete the production realtime connection between watch events and the 3D dashboard avatar.
-- Improve route recommendations with richer traffic, weather and pollution data.
-- Add historical views so users can compare pollution across days and seasons.
-- Add more cities after validating the Delhi experience.
-- Add a watch-face complication for quick AQI access.
-- Add HealthKit workout support for longer trip tracking.
-- Add stronger production identity and secrets management through Cognito and AWS Secrets Manager/SSM.
-- Add accessibility improvements and more language options.
+- Pollution-aware route candidates: ask Amazon Location for routes through cleaner neighbourhoods (waypoints), not only its standard alternatives.
+- CloudFront and a custom domain (pending AWS account verification), and push alerts through SNS / APNs (needs an Apple developer account).
+- More cities: the pipeline is city-agnostic (`lib/live-data/city.ts`); a new city needs its zones and a map.
+- Longer history and seasonal comparisons from the S3 archive (for example with Athena).
+- Health-aware advice for sensitive groups, a watch-face complication and HealthKit workouts.
+- More languages and accessibility improvements.
 
 ## 8. Setup for someone else
 

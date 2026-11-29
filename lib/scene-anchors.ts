@@ -35,8 +35,8 @@ export function useSceneAnchor<T extends HTMLElement = HTMLDivElement>(id: strin
 
 /** Height (world units) at which a source emits — chimney tops, rooftops or street level. */
 export function sourceEmitHeight(s: Pick<SourceReading, "id" | "category">): number {
-  if (s.category === "industrial") return s.id === "src-an-ind" ? 8 : s.id === "src-mp-furnace" ? 8.5 : 10;
-  if (s.id === "src-mv-landfill") return 5;
+  if (s.category === "industrial") return 9;
+  if (s.id === "src-ghazipur") return 5; // top of the modelled landfill mound
   if (s.category === "commercial") return 2.4;
   if (s.category === "construction") return 0.8;
   return 0.5;

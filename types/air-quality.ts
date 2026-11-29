@@ -74,21 +74,39 @@ export interface ZoneReading {
   timestamp: string;
   provenance: DataProvenance;
   simulated: boolean;
+  /** Present only in Live mode: how this value was obtained and from which stations. */
+  live?: ZoneLiveInfo;
 }
 
+/** Provenance of a live (non-scenario) reading, shown next to every live value. */
+export interface ZoneLiveInfo {
+  /** measured / modelled: an observation (now or recorded); forecast: CAMS scaled to the last observation. */
+  kind: "measured" | "modelled" | "forecast";
+  observedAt: string;
+  stations: { id: string; name: string; distanceKm: number; weight: number; aqi: number; observedAt: string }[];
+}
+
+/** A real, named emission hotspot (or a satellite fire detection). */
 export interface PollutionSource {
   id: string;
   name: string;
   category: SourceCategory;
   zoneId: string;
+  /** Position on the stylised 3D city (its landmark where one exists). */
   position: [number, number];
-  /** Illustrative relative activity index 0–1 (demo, not an emission inventory). */
-  baseActivity: number;
+  /** Real-world location (WGS84), used to find the nearest monitoring station. */
+  geo: { lat: number; lon: number };
+  /** Short factual description of the place. */
   note: string;
 }
 
 export interface SourceReading extends PollutionSource {
+  /** 0–1 intensity for the map, from the nearest station's matching pollutant. */
   activity: number;
+  /** What the intensity is based on, e.g. "NO₂ sub-index 97 · ITO (0.3 km)". */
+  basis: string;
+  /** False when no live signal was available (offline fallback). */
+  live: boolean;
 }
 
 export type ScenarioPresetId =

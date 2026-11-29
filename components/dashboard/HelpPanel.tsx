@@ -76,16 +76,16 @@ export function HelpPanel() {
         <div className="aq-divider my-4" />
         <div className="space-y-2 text-[11.5px] leading-relaxed text-[var(--ink-2)]">
           <p>
-            <strong>What you are seeing.</strong> A stylised, schematic Delhi — landmark positions are arranged for legibility and are not survey accurate.
-            Colours on the ground and rooftops show a continuous AQI field interpolated between 17 zones.
+            <strong>What you are seeing.</strong> A schematic 3D Delhi: 17 neighbourhoods placed by their real coordinates, with landmarks arranged for legibility.
+            Colours on the ground and rooftops show AQI interpolated between the zones.
           </p>
           <p>
-            <strong>Data.</strong> Zone baselines are a deterministic <em>demo dataset</em>, not official or live readings. Time of day and atmosphere presets
-            apply a transparent multiplier model (traffic share, mixing height, wind dilution) — every reading is labelled simulated.
+            <strong>Data.</strong> Each zone&apos;s value comes from the CPCB / DPCC monitoring stations within 6 km (latest update, quality-checked); a zone with no fresh
+            station uses the CAMS air-quality model and says so. The timeline shows what was recorded over the last 24 h and the next 24 h of forecast.
           </p>
           <p>
-            <strong>Limitations.</strong> Plumes, haze and wind streams are illustrative animations driven by the scenario wind vector. They do not reproduce
-            atmospheric physics or dispersion.
+            <strong>On the map.</strong> Wind streams follow the current wind (Open-Meteo). Source markers sit at real places — traffic hubs, industrial areas,
+            landfills and satellite-detected fires — and glow with the nearest station&apos;s matching pollutant. Plumes and haze are visual cues, not a dispersion model.
           </p>
         </div>
       </div>

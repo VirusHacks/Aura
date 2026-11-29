@@ -18,6 +18,7 @@ import { TopNavigation } from "./dashboard/TopNavigation";
 import { LiveController } from "./live/LiveController";
 import { AlertToast, LivePanel } from "./live/LivePanel";
 import { useLiveStore } from "@/store/live-store";
+import type { LiveHistoryPoint, LiveSnapshot } from "@/types/live";
 
 // The WebGL scene is client-only and code-split away from the dashboard.
 const CityCanvas = dynamic(() => import("./world/CityCanvas"), { ssr: false });
@@ -40,6 +41,43 @@ function useDataset() {
       });
     return () => ctrl.abort();
   }, [setDataset, setStatus]);
+}
+
+const LIVE_REFRESH_MS = 10 * 60_000;
+
+/** Loads the live snapshot (AWS pipeline when deployed) and refreshes it while the page is open. */
+function useLiveData() {
+  const setLiveSnapshot = useSimStore((s) => s.setLiveSnapshot);
+  const setLiveStatus = useSimStore((s) => s.setLiveStatus);
+  const setLiveHistory = useSimStore((s) => s.setLiveHistory);
+  useEffect(() => {
+    let ctrl = new AbortController();
+    const load = () => {
+      ctrl.abort();
+      ctrl = new AbortController();
+      if (!useSimStore.getState().live) setLiveStatus("loading");
+      fetch("/api/air-quality/live", { signal: ctrl.signal })
+        .then(async (res) => {
+          const body = (await res.json()) as LiveSnapshot & { error?: string };
+          if (!res.ok || body.version !== 1) throw new Error(body.error ?? `HTTP ${res.status}`);
+          setLiveSnapshot(body);
+          // Recorded history for the timeline (best effort: the timeline starts at "now" without it).
+          const h = await fetch("/api/air-quality/history", { signal: ctrl.signal }).then((r) => r.json() as Promise<{ points?: LiveHistoryPoint[] }>);
+          if (Array.isArray(h.points)) setLiveHistory(h.points);
+        })
+        .catch((err: unknown) => {
+          if (ctrl.signal.aborted) return;
+          // Keep showing the last good snapshot; only report the failure.
+          setLiveStatus(useSimStore.getState().live ? "ready" : "error", err instanceof Error ? err.message : "Live data unavailable");
+        });
+    };
+    load();
+    const id = setInterval(load, LIVE_REFRESH_MS);
+    return () => {
+      clearInterval(id);
+      ctrl.abort();
+    };
+  }, [setLiveSnapshot, setLiveStatus, setLiveHistory]);
 }
 
 function useGlobalEffects() {
@@ -92,6 +130,7 @@ function useGlobalEffects() {
 
 export default function AeroscopeApp() {
   useDataset();
+  useLiveData();
   const lighting = useGlobalEffects();
   const hasSelection = useSimStore((s) => s.selection !== null);
   const livePanelOpen = useLiveStore((s) => s.panelOpen);

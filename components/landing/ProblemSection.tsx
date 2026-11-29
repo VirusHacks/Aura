@@ -6,6 +6,7 @@ import { AQI_BANDS, getAqiBand, getAqiColor } from "@/lib/aqi";
 import { ARTERIALS, RING, riverX, WORLD } from "@/lib/city-layout";
 import { citySpread } from "@/lib/landing-data";
 import type { ZoneReading } from "@/types/air-quality";
+import { istClock } from "@/lib/live-data/readings";
 import { useAirData } from "./AirData";
 import { Reveal } from "./Reveal";
 
@@ -103,7 +104,8 @@ function NeighbourhoodMap({ readings, view, selected, onSelect }: { readings: Zo
 }
 
 export function ProblemSection() {
-  const { readings, verified } = useAirData();
+  const { readings, verified, live } = useAirData();
+  const when = live ? istClock(live.generatedAt) : null;
   const [view, setView] = useState<View>("zones");
   const [selected, setSelected] = useState<string | null>(null);
   const spread = citySpread(readings);
@@ -131,7 +133,7 @@ export function ProblemSection() {
                 single commute. A city average can&rsquo;t tell you which streets to avoid.
               </p>
               <p className="lp-problem__punch">
-                In the demo scenario, readings run from {spread.min.aqi} at {spread.min.name} to {spread.max.aqi} at{" "}
+                {verified ? `Right now (${when} IST), readings run` : "Readings run"} from {spread.min.aqi} at {spread.min.name} to {spread.max.aqi} at{" "}
                 {spread.max.name}. The city-wide average, {spread.average}, describes neither.
               </p>
             </div>
@@ -149,8 +151,8 @@ export function ProblemSection() {
                   By neighbourhood
                 </button>
               </div>
-              <span className="lp-note lp-prov" data-verified={false}>
-                Simulated, weekday traffic haze at 15:00
+              <span className="lp-note lp-prov" data-verified={verified}>
+                {verified ? `Live · ${when} IST · CPCB / DPCC stations` : "Connecting to live stations…"}
               </span>
             </div>
 
@@ -179,8 +181,9 @@ export function ProblemSection() {
               </span>
             </div>
             <figcaption className="lp-note" style={{ marginTop: 10 }}>
-              Stylised map of {readings.length} neighbourhoods. {verified ? "Modelled from a verified baseline." : "Illustrative demo values, not measurements."}{" "}
-              Bands follow India&rsquo;s National AQI.
+              Schematic map of {readings.length} neighbourhoods.{" "}
+              {verified ? `${live!.measuredZones} of ${live!.zones.length} measured by nearby monitoring stations.` : "Bundled sample values until live data loads."} Bands follow
+              India&rsquo;s National AQI.
             </figcaption>
           </figure>
         </Reveal>

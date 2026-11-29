@@ -16,16 +16,15 @@ export function Closing() {
         </Reveal>
 
         <Reveal delay={0.1}>
-          <SimulationLink className="lp-preview" aria-label="Enter the simulation">
+          <SimulationLink className="lp-preview" aria-label="Open the live map">
             <Image
               src={cityShot}
-              alt="The full AEROSCOPE simulation of Delhi, from the Yamuna to the industrial west, with landmarks, metro and traffic"
+              alt="The full AEROSCOPE map of Delhi, from the Yamuna to the industrial west, with landmarks, metro and traffic"
               fill
               sizes="(min-width: 1360px) 1264px, 100vw"
-              placeholder="blur"
             />
             <span className="lp-preview__cta lp-btn lp-btn--primary" aria-hidden>
-              Enter the simulation <ArrowRight size={18} />
+              Open the live map <ArrowRight size={18} />
             </span>
           </SimulationLink>
         </Reveal>
@@ -39,11 +38,11 @@ export function Closing() {
           </Reveal>
           <Reveal delay={0.1}>
             <p className="lp-body">
-              Today it runs on a clearly labelled, deterministic demo dataset and a transparent scenario model, not a forecast.
-              The same pipeline accepts verified monitoring data when it is connected, and labels it as such.
+              It runs on live readings from CPCB / DPCC continuous monitoring stations, collected every 30 minutes by a pipeline on AWS,
+              with a 24-hour forecast and satellite fire detections — and it says where every number comes from.
             </p>
             <SimulationLink className="lp-btn lp-btn--primary" style={{ marginTop: 28 }}>
-              Enter the simulation <ArrowRight size={18} aria-hidden />
+              Open the live map <ArrowRight size={18} aria-hidden />
             </SimulationLink>
           </Reveal>
         </div>
@@ -69,16 +68,17 @@ export function Footer() {
                 {l.label}
               </a>
             ))}
-            <SimulationLink>Simulation</SimulationLink>
+            <SimulationLink>Live map</SimulationLink>
           </nav>
           <div className="lp-note" style={{ display: "grid", gap: 10 }}>
             <p>
-              Built with Next.js, React Three Fiber, Three.js and Motion. Backend on AWS API Gateway, Lambda and DynamoDB.
-              Watch and iPhone apps in SwiftUI.
+              Built with Next.js, React Three Fiber, Three.js and Motion. Backend on AWS: EventBridge, Lambda, DynamoDB, S3,
+              API Gateway, Cognito and CloudWatch. Watch and iPhone apps in SwiftUI.
             </p>
             <p>
-              Demo data: deterministic, illustrative values for a simulated winter afternoon, not official readings. AQI bands
-              follow India&rsquo;s National Air Quality Index (CPCB). Stylised geography, not to scale.
+              Data: CPCB real-time AQI (data.gov.in) and OpenAQ for monitoring stations; CAMS air-quality model and weather via
+              Open-Meteo; NASA FIRMS satellite fire detections. AQI bands follow India&rsquo;s National Air Quality Index. Schematic
+              geography, not to scale.
             </p>
           </div>
         </div>

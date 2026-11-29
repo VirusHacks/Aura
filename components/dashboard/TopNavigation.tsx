@@ -8,7 +8,8 @@ import { getAqiBand } from "@/lib/aqi";
 import { resolveLighting } from "@/lib/lighting";
 import { TIME_STEPS } from "@/lib/simulation-engine";
 import { ROUTES } from "@/lib/routes";
-import { useSimStore } from "@/store/simulation-store";
+import { istClock } from "@/lib/live-data/readings";
+import { useIsLive, useSimStore } from "@/store/simulation-store";
 import type { LightingMode } from "@/types/scene";
 import { AqiValue } from "../ui/Aqi";
 import { Popover } from "../ui/Popover";
@@ -89,12 +90,25 @@ function TimeChip() {
   const timeIndex = useSimStore((s) => s.timeIndex);
   const playing = useSimStore((s) => s.playing);
   const step = TIME_STEPS[timeIndex];
+  const isLive = useIsLive();
+  const point = useSimStore((s) => (s.timeline ? s.timeline.points[s.timelineIndex ?? s.timeline.nowIndex] : null));
+  if (isLive && point) {
+    const tag = point.kind === "now" ? "LIVE" : point.kind === "recorded" ? "RECORDED" : "FORECAST";
+    const tone = point.kind === "forecast" ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : point.kind === "now" ? "bg-[rgba(47,158,68,0.14)] text-[#2f9e44]" : "bg-[var(--hover)] text-[var(--muted)]";
+    return (
+      <div className="hidden h-8 items-center gap-2 rounded-[9px] border border-[var(--line)] px-2.5 text-[12px] md:flex" title="Time shown on the map (IST)">
+        <Clock3 size={14} className={point.kind === "now" ? "text-[#2f9e44]" : "text-[var(--accent)]"} />
+        <span className="aq-num font-semibold text-[var(--ink)]">{istClock(point.time)}</span>
+        <span className={`aq-badge text-[9.5px] tracking-[0.08em] ${tone}`}>{tag}</span>
+      </div>
+    );
+  }
   return (
     <div className="hidden h-8 items-center gap-2 rounded-[9px] border border-[var(--line)] px-2.5 text-[12px] md:flex" title="Simulated scenario time">
       <Clock3 size={14} className={`text-[var(--accent)] ${playing ? "aq-pulse" : ""}`} />
       <span className="aq-num font-semibold text-[var(--ink)]">{step.label}</span>
       <span className="hidden text-[var(--muted)] lg:inline">{step.period}</span>
-      <span className="aq-badge bg-[var(--hover)] text-[9.5px] tracking-[0.08em] text-[var(--muted)]">SIM</span>
+      <span className="aq-badge bg-[var(--hover)] text-[9.5px] tracking-[0.08em] text-[var(--muted)]">WHAT-IF</span>
     </div>
   );
 }
@@ -102,13 +116,14 @@ function TimeChip() {
 function AlertList({ onPick }: { onPick: () => void }) {
   const readings = useSimStore((s) => s.readings);
   const alerts = readings.filter((r) => r.aqi > 300).sort((a, b) => b.aqi - a.aqi);
+  const isLive = useIsLive();
   return (
     <div className="flex flex-col">
       <div className="flex items-center justify-between px-2.5 pb-1.5 pt-2">
         <span className="aq-eyebrow">Very Poor & Severe zones</span>
-        <span className="text-[10px] text-[var(--faint)]">simulated</span>
+        <span className="text-[10px] text-[var(--faint)]">{isLive ? "live" : "simulated"}</span>
       </div>
-      {alerts.length === 0 && <p className="px-2.5 py-3 text-[12px] text-[var(--muted)]">No zone is above AQI 300 in this scenario.</p>}
+      {alerts.length === 0 && <p className="px-2.5 py-3 text-[12px] text-[var(--muted)]">No zone is above AQI 300 {isLive ? "at this time" : "in this what-if"}.</p>}
       {alerts.map((z) => {
         const band = getAqiBand(z.aqi);
         return (
@@ -209,21 +224,24 @@ function LightingMenu() {
 }
 
 export function DataStatus() {
-  const dataset = useSimStore((s) => s.dataset);
-  const status = useSimStore((s) => s.datasetStatus);
-  const message = useSimStore((s) => s.datasetMessage);
-  const verified = dataset.provenance === "verified";
+  const status = useSimStore((s) => s.liveStatus);
+  const message = useSimStore((s) => s.liveMessage);
+  const verified = false;
+  const isLive = useIsLive();
+  const measured = useSimStore((s) => (s.live?.measuredZones ?? 0) > 0);
+  const live = useSimStore((s) => s.live);
+  const chip = isLive ? (measured ? "Measured" : "Modelled") : live ? "What-if" : status === "loading" ? "Connecting" : "Offline";
   return (
     <Popover
       label="Data status"
       width={320}
       align="right"
-      className={`aq-status${verified ? " !text-[#2f9e44]" : ""}`}
+      className={`aq-status${verified || (isLive && measured) ? " !text-[#2f9e44]" : ""}`}
       trigger={
         <>
           <span className={`aq-status__dot ${status === "loading" ? "aq-pulse" : ""}`} />
           <span className="whitespace-nowrap">
-            {verified ? "Verified" : "Demo"}
+            {chip}
             <span className="hidden sm:inline"> data</span>
           </span>
         </>
@@ -231,19 +249,32 @@ export function DataStatus() {
     >
       {() => (
         <div className="space-y-2 p-2.5 text-[12px] leading-relaxed text-[var(--ink-2)]">
-          <p className="aq-eyebrow">Data provenance</p>
+          <p className="aq-eyebrow">Where the numbers come from</p>
           <p>
-            <strong className="text-[var(--ink)]">{dataset.sourceLabel}.</strong>{" "}
-            {verified
-              ? "Baselines come from a configured verified provider."
-              : "Values are hand-authored and deterministic. They are not official or live readings."}
+            <strong className="text-[var(--ink)]">Air quality:</strong> CPCB / DPCC continuous monitoring stations within 6 km of each zone, latest update, inverse-distance weighted and quality-checked
+            (stale or faulty readings dropped). A zone with no fresh station uses the CAMS atmospheric model and is marked MODELLED.
           </p>
-          <p>All readings shown are derived through the simulated scenario model (time of day × atmosphere preset), so they are labelled SIMULATED.</p>
-          <p className="text-[11px] text-[var(--muted)]">
-            API status:{" "}
-            {status === "ready" ? "loaded from /api/air-quality/zones" : status === "loading" ? "loading…" : status === "error" ? `unavailable — using bundled data (${message ?? "error"})` : "bundled dataset"}
+          <p>
+            <strong className="text-[var(--ink)]">Timeline:</strong> past hours are what the AEROSCOPE pipeline recorded; future hours are the CAMS forecast scaled to each zone&apos;s latest reading.
           </p>
-          <p className="text-[11px] text-[var(--muted)]">City geometry is a stylised, schematic layout — not survey accurate.</p>
+          <p>
+            <strong className="text-[var(--ink)]">Weather &amp; fires:</strong> Open-Meteo (temperature, wind) and NASA FIRMS satellite fire detections.
+          </p>
+          {live ? (
+            <ul className="space-y-0.5 text-[11px] text-[var(--muted)]">
+              {live.sources.map((s) => (
+                <li key={s.id}>
+                  <span className={s.ok ? "text-[#2f9e44]" : "text-[var(--amber)]"}>{s.ok ? "●" : "○"}</span> {s.label}
+                  {s.ok ? ` · ${s.count}` : s.error ? ` · ${s.error}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-[11px] text-[var(--muted)]">
+              {status === "loading" ? "Connecting to live sources…" : `Live sources unreachable${message ? ` (${message})` : ""}: showing the bundled sample day.`}
+            </p>
+          )}
+          <p className="text-[11px] text-[var(--muted)]">The 3D city is a schematic layout of Delhi; zone values are placed at each neighbourhood&apos;s real coordinates.</p>
         </div>
       )}
     </Popover>

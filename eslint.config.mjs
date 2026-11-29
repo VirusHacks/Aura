@@ -22,6 +22,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated build output (CDK synthesis, Lambda web bundle).
+    "cloud/cdk.out/**",
+    "infra/web/.build/**",
   ]),
 ]);
 

@@ -1,5 +1,7 @@
 "use client";
 
+import { useIsLive } from "@/store/simulation-store";
+
 import { useEffect, useRef } from "react";
 import { Compass, Home, Minus, Plus, RotateCcw, RotateCw } from "lucide-react";
 import { AQI_BANDS } from "@/lib/aqi";
@@ -7,11 +9,12 @@ import { cameraBridge } from "@/lib/camera-bridge";
 import { useSimStore } from "@/store/simulation-store";
 
 export function AqiLegend() {
+  const isLive = useIsLive();
   return (
     <section className="aq-panel pointer-events-auto px-3 py-2.5" aria-label="AQI legend">
       <div className="mb-2 flex items-baseline justify-between">
         <span className="aq-eyebrow">Indian AQI (CPCB bands)</span>
-        <span className="text-[9.5px] text-[var(--faint)]">stylised city · not to scale</span>
+        <span className="text-[9.5px] text-[var(--faint)]">schematic city · {isLive ? "real readings" : "simulated"}</span>
       </div>
       <div className="grid grid-cols-6 gap-[3px]">
         {AQI_BANDS.map((b) => (

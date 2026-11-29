@@ -68,7 +68,7 @@ export function WatchFace({ screen, here, ahead, via, fastestAvg, cleanerAvg, sa
               <>
                 <div className="lp-watch__top">
                   <span>Air</span>
-                  <span className="lp-watch__badge">DEMO</span>
+                  <span className="lp-watch__badge">SAMPLE</span>
                 </div>
                 <Ring aqi={here.aqi} />
                 <div style={{ textAlign: "center", marginTop: "3%", fontWeight: 600 }}>{here.name}</div>
@@ -81,7 +81,7 @@ export function WatchFace({ screen, here, ahead, via, fastestAvg, cleanerAvg, sa
               <>
                 <div className="lp-watch__top">
                   <span style={{ color: aheadBand.color, fontWeight: 600 }}>Poor air ahead</span>
-                  <span className="lp-watch__badge">DEMO</span>
+                  <span className="lp-watch__badge">SAMPLE</span>
                 </div>
                 <div style={{ marginTop: "6%", fontWeight: 600 }}>{ahead.name}</div>
                 <div style={{ display: "flex", alignItems: "baseline", gap: "0.35em" }}>
@@ -101,7 +101,7 @@ export function WatchFace({ screen, here, ahead, via, fastestAvg, cleanerAvg, sa
               <>
                 <div className="lp-watch__top">
                   <span>Routes</span>
-                  <span className="lp-watch__badge">DEMO</span>
+                  <span className="lp-watch__badge">SAMPLE</span>
                 </div>
                 <div style={{ marginTop: "6%", paddingBottom: "4%", borderBottom: "1px solid #25292d" }}>
                   <div className="lp-watch__muted" style={{ fontSize: "0.85em" }}>Fastest, via {ahead.name}</div>
@@ -133,7 +133,7 @@ export function WatchFace({ screen, here, ahead, via, fastestAvg, cleanerAvg, sa
 function describe(screen: WatchScreen, here: ZoneReading, ahead: ZoneReading, via: string, saving: number): string {
   switch (screen) {
     case "air":
-      return `Apple Watch, Air screen: ${here.name}, AQI ${here.aqi}, ${here.category}. Demo data.`;
+      return `Apple Watch, Air screen: ${here.name}, AQI ${here.aqi}, ${here.category}. Sample walkthrough.`;
     case "alert":
       return `Apple Watch alert: poor air ahead in ${ahead.name}, AQI ${ahead.aqi}. Options: cleaner route, got it.`;
     case "routes":

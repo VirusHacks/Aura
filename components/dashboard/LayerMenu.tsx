@@ -10,7 +10,7 @@ export const LAYERS: { id: LayerId; label: string; hint: string; icon: typeof La
   { id: "labels", label: "AQI labels", hint: "Floating zone markers", icon: Tag },
   { id: "sources", label: "Pollution sources", hint: "Traffic, construction, industry…", icon: Factory },
   { id: "plumes", label: "Particle plumes", hint: "Source plumes & ambient haze", icon: Sparkles },
-  { id: "wind", label: "Wind flow", hint: "Illustrative wind streams", icon: Wind },
+  { id: "wind", label: "Wind flow", hint: "Current wind direction & speed", icon: Wind },
   { id: "traffic", label: "Traffic", hint: "Moving vehicles", icon: Car },
   { id: "boundaries", label: "Zone boundaries", hint: "Nominal zone extents", icon: CircleDashed },
 ];

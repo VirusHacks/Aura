@@ -5,5 +5,6 @@
  */
 export const ROUTES = {
   home: "/",
-  simulation: "/simulation",
+  /** The live 3D map (formerly /simulation, which redirects here). */
+  map: "/map",
 } as const;

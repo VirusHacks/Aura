@@ -336,7 +336,7 @@ function TripCard() {
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <p className="aq-eyebrow">{trip.phase === "paused" ? "Trip paused" : "Live trip"}</p>
-        <span className="aq-badge">{trip.isDemo ? "SIMULATED POSITION" : "GPS"}</span>
+        <span className="aq-badge">{trip.isDemo ? "DASHBOARD POSITION" : "GPS"}</span>
       </div>
       {here && band && (
         <div className="flex items-center gap-2.5 rounded-lg p-2" style={{ background: `${band.color}22` }}>
@@ -346,7 +346,7 @@ function TripCard() {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] font-semibold">{here.zoneName}</span>
             <span className="block text-[11px] text-[var(--muted)]">
-              {band.category} · scenario AQI (DEMO data)
+              {band.category} · {here.simulated === false ? "live AQI" : here.simulated ? "simulated AQI" : "AQI"}
             </span>
           </span>
         </div>
@@ -476,7 +476,7 @@ export function AlertToast() {
             {title} · {toast.zoneName}
           </p>
           <p className="text-[11.5px] leading-snug text-[var(--muted)]">{toast.reason}</p>
-          <p className="mt-0.5 text-[10px] text-[var(--faint)]">Sent to your watch · {toast.isDemo ? "DEMO data" : "LIVE"} · {toast.scenarioLabel}</p>
+          <p className="mt-0.5 text-[10px] text-[var(--faint)]">Sent to your watch · {toast.isDemo ? "simulated" : "live data"} · {toast.scenarioLabel}</p>
           <div className="mt-2 flex gap-1.5">
             {hasDestination && (
               <button type="button" className="aq-btn is-active" disabled={busy !== null} onClick={() => void requestRoute(toast.id)}>

@@ -29,8 +29,8 @@ const ARCHITECTURE = [
   },
   {
     name: "The backend",
-    tech: "AWS API Gateway, Lambda, DynamoDB",
-    body: "Serves zone baselines and scenarios to the city and the watch, and records trips, alerts and reroutes.",
+    tech: "AWS EventBridge, Lambda, DynamoDB, S3, API Gateway",
+    body: "Collects CPCB station readings every 30 minutes, serves them to the city and the watch, and records trips, alerts and reroutes.",
   },
   {
     name: "The watch",
@@ -88,7 +88,7 @@ export function ConnectedWorld() {
         </Reveal>
         <Reveal delay={0.1}>
           <p className="lp-lede">
-            The 3D city, your Apple Watch and a small AWS backend share one model of Delhi&rsquo;s air. Scroll to follow a single
+            The 3D city, your Apple Watch and an AWS backend share one live picture of Delhi&rsquo;s air. Scroll to follow a single
             trip through all three.
           </p>
         </Reveal>
@@ -112,7 +112,7 @@ export function ConnectedWorld() {
 
           <div className="lp-container lp-film__ui">
             <span className="lp-film__badge lp-note lp-prov" data-verified={false}>
-              Replay of the demo journey. All readings simulated.
+              Walkthrough replay · sample journey
             </span>
 
             <div className="lp-film__body">
@@ -185,16 +185,16 @@ export function ConnectedWorld() {
           <p className="lp-ui" style={{ fontWeight: 500 }}>
             Reading the data
           </p>
-          <p className="lp-note lp-prov" data-verified={false} style={{ alignItems: "baseline" }}>
-            <span>
-              <b style={{ color: "var(--night-ink)", fontWeight: 500 }}>Simulated.</b> Output of the scenario model, built on a
-              demo dataset of neighbourhood baselines. Everything on this page is simulated.
-            </span>
-          </p>
           <p className="lp-note lp-prov" data-verified style={{ alignItems: "baseline" }}>
             <span>
-              <b style={{ color: "var(--night-ink)", fontWeight: 500 }}>Verified live.</b> Readings from a verified monitoring
-              source. They appear only once one is connected, and the watch marks them LIVE.
+              <b style={{ color: "var(--night-ink)", fontWeight: 500 }}>Live.</b> Readings from CPCB / DPCC continuous
+              monitoring stations near each neighbourhood, refreshed every 30 minutes. The watch marks them LIVE.
+            </span>
+          </p>
+          <p className="lp-note lp-prov" data-verified={false} style={{ alignItems: "baseline" }}>
+            <span>
+              <b style={{ color: "var(--night-ink)", fontWeight: 500 }}>Forecast &amp; walkthrough.</b> Upcoming hours use the CAMS
+              air-quality forecast scaled to the latest readings. The film above replays a sample journey to show how alerts work.
             </span>
           </p>
         </div>

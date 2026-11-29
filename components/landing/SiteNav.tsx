@@ -112,7 +112,7 @@ export function SiteNav() {
             ))}
           </div>
           <SimulationLink className="lp-btn lp-btn--primary lp-btn--sm lp-nav__cta">
-            Explore simulation
+            Open live map
           </SimulationLink>
           <button
             ref={toggleRef}
@@ -155,7 +155,7 @@ export function SiteNav() {
               ))}
             </div>
             <SimulationLink className="lp-btn lp-btn--primary" style={{ marginTop: "auto" }} onClick={() => setOpen(false)}>
-              Explore simulation <ArrowRight size={18} aria-hidden />
+              Open live map <ArrowRight size={18} aria-hidden />
             </SimulationLink>
           </motion.div>
         )}

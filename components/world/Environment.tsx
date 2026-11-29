@@ -19,7 +19,14 @@ export function WorldClock() {
   const preset = useSimStore((s) => s.preset);
   const heat = useSimStore((s) => s.layers.heatmap);
   const reducedMotion = useSimStore((s) => s.reducedMotion);
-  const cond = useMemo(() => scenarioConditions(timeIndex, preset), [timeIndex, preset]);
+  const weather = useSimStore((s) => (s.dataMode === "live" ? (s.live?.weather ?? null) : null));
+  const avgAqi = useSimStore((s) => s.summary.avgAqi);
+  // Live: real wind (Open-Meteo) and haze that tracks the measured city-average AQI.
+  const cond = useMemo(() => {
+    const scenario = scenarioConditions(timeIndex, preset);
+    if (!weather) return scenario;
+    return { ...scenario, windSpeed: weather.windSpeed, windFrom: weather.windFrom, haze: Math.min(0.85, Math.max(0.05, (avgAqi - 50) / 420)) };
+  }, [timeIndex, preset, weather, avgAqi]);
   const targets = useMemo(() => readings.slice(0, MAX_ZONES), [readings]);
   const windTarget = useMemo(() => {
     const to = THREE.MathUtils.degToRad(cond.windFrom + 180);

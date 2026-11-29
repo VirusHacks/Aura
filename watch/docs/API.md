@@ -72,7 +72,7 @@ Body `{ fromZoneId, toZoneId, mode: walk|cycle|motor, plannedZoneIds? }` → `Ro
   "alternative": { "id": "cleaner:z-ig>z-yb>z-rf", "kind": "cleaner", "…": "…" },
   "exposureReductionPercent": 20, "extraMinutes": 4,
   "note": "Cleaner route via Yamuna Riverfront cuts exposure by 20%.",
-  "generatedAt": "…", "scenarioLabel": "Urban Traffic Haze · 15:00" }
+  "generatedAt": "…", "scenarioLabel": "Live air quality · 15:30 IST" }
 ```
 `exposureIndex` = Σ segment km × mean segment AQI. An alternative is offered only if it cuts
 exposure by ≥ 10 %.
@@ -108,7 +108,7 @@ is not repeated. Invalid transitions → 409.
   "evaluation": { "reading": { "…": "…" }, "match": { "…": "…" }, "upcoming": { "…": "next planned zone" },
                   "alert": { "id": "…", "tripId": "…", "zoneId": "z-cp", "zoneName": "Connaught Place", "aqi": 236, "pm25": 102,
                              "kind": "upcoming-zone", "origin": "backend", "status": "active",
-                             "createdAt": "…", "scenarioLabel": "Urban Traffic Haze · 15:00", "simulated": true },
+                             "createdAt": "…", "scenarioLabel": "Live air quality · 15:30 IST", "simulated": true },
                   "suppression": null, "scenario": { "preset": "traffic-haze", "timeIndex": 3 }, "dataAsOf": "…" },
   "alert": null }
 ```

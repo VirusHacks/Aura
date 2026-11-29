@@ -42,7 +42,7 @@ A clearly labelled What-if mode lets anyone explore how the city responds to wea
 | Amazon S3 | Archive of every snapshot for audit and analysis; the website's static assets |
 | AWS Systems Manager Parameter Store | Data-provider API keys as encrypted SecureStrings |
 | Amazon API Gateway | Public data API and authenticated trip API for the web, iPhone and watch |
-| Amazon Cognito | Sign-in for the dashboard, iPhone and watch (watch paired by code) |
+| Amazon Cognito | Sign-in on the dashboard; the watch links by a pairing code approved there (no password on the watch) |
 | Amazon Location Service | Real route candidates, scored by Aura for pollution exposure |
 | Amazon SQS | Buffers events so delivery is batched with bounded concurrency; dead-letter queues |
 | AWS AppSync Events | Realtime updates from the watch to the dashboard |
@@ -55,7 +55,7 @@ A clearly labelled What-if mode lets anyone explore how the city responds to wea
 - **Our own rate limits:** every provider call is charged to a budget in DynamoDB set below the provider's limit; a throttled or rejected key triggers a cooldown and the app falls back to the remaining sources.
 - **Honest labels:** every value on screen is marked measured, modelled, forecast or simulated.
 
-**How it was built.** Next.js and React Three Fiber for the 3D city, TypeScript Lambdas shared with the web app, SwiftUI for the watch and iPhone apps; 64 web, 75 backend, 18 watch-backend and 89 Swift tests.
+**How it was built.** Next.js and React Three Fiber for the 3D city, TypeScript Lambdas shared with the web app, SwiftUI for the watch and iPhone apps; 64 web, 76 backend, 18 watch-backend and 89 Swift tests.
 
 ## Five-minute tour for judges
 

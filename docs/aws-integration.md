@@ -38,7 +38,7 @@ Public reads: `GET /v1/air/live` (latest snapshot) and `GET /v1/air/history?hour
 
 ## 2. Identity and user-owned state
 
-Cognito provides identities for the dashboard, the iPhone app and the watch (paired through a short-lived code). DynamoDB tables store trips, alerts, preferences, pairing records and idempotency keys, each scoped to the signed-in user.
+Cognito provides identities: users sign in on the dashboard, and the watch links to the same account through a short-lived pairing code approved there. DynamoDB tables store trips, alerts, preferences, pairing records and idempotency keys, each scoped to the signed-in user.
 
 - [`cloud/lib/data-stack.ts`](../cloud/lib/data-stack.ts)
 - [`cloud/functions/handlers/auth-challenge.ts`](../cloud/functions/handlers/auth-challenge.ts)

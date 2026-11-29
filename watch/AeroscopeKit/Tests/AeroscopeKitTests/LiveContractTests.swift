@@ -13,9 +13,10 @@ final class LiveContractTests: XCTestCase {
         guard let raw = ProcessInfo.processInfo.environment["AEROSCOPE_DEV_SERVER"], let url = URL(string: raw) else {
             throw XCTSkip("Set AEROSCOPE_DEV_SERVER to run the contract tests against a running backend")
         }
-        client = LiveBackendClient(baseURL: url, userId: "contract-\(UUID().uuidString.prefix(8))",
-                                   apiKey: ProcessInfo.processInfo.environment["AEROSCOPE_API_KEY"],
-                                   userKey: BackendCredentials.generateUserKey())
+        guard let token = ProcessInfo.processInfo.environment["AEROSCOPE_ACCESS_TOKEN"] else {
+            throw XCTSkip("Set AEROSCOPE_ACCESS_TOKEN (a signed-in session token) to run the contract tests")
+        }
+        client = LiveBackendClient(baseURL: url, accessToken: { token })
     }
 
     func testFullTripContract() async throws {
@@ -33,9 +34,14 @@ final class LiveContractTests: XCTestCase {
         XCTAssertEqual(current.reading.zoneId, "z-cp")
         XCTAssertEqual(current.reading.category, AQIScale.category(for: current.reading.aqi))
 
-        // Readings on the wire equal the Swift engine for the backend's scenario.
-        let scenario = try XCTUnwrap(current.scenario)
-        XCTAssertEqual(current.reading.aqi, ScenarioEngine.reading(for: dataset.zone(id: "z-cp")!, scenario: scenario, provenance: .demo).aqi)
+        if current.reading.simulated {
+            // Scenario-model readings on the wire equal the Swift engine for the backend's scenario.
+            let scenario = try XCTUnwrap(current.scenario)
+            XCTAssertEqual(current.reading.aqi, ScenarioEngine.reading(for: dataset.zone(id: "z-cp")!, scenario: scenario, provenance: .demo).aqi)
+        } else {
+            // Live readings (AWS ingestion pipeline) are marked verified.
+            XCTAssertEqual(current.reading.provenance, .verified)
+        }
 
         var prefs = AlertPreferences.default
         prefs.updatedAt = Date()

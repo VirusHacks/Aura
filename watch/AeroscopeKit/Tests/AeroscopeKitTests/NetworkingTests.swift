@@ -31,8 +31,8 @@ final class NetworkingTests: XCTestCase {
 
     override func setUp() {
         stub = StubTransport()
-        client = LiveBackendClient(baseURL: URL(string: "https://api.example.test/prod/")!, userId: "user-1",
-                                   apiKey: "secret-key", userKey: "user-secret", transport: stub.transport)
+        client = LiveBackendClient(baseURL: URL(string: "https://api.example.test/prod/")!,
+                                   accessToken: { "access-token-1" }, transport: stub.transport)
     }
 
     func testTripEventRequestShape() async throws {
@@ -48,9 +48,7 @@ final class NetworkingTests: XCTestCase {
         let request = try XCTUnwrap(stub.requests.first)
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.absoluteString, "https://api.example.test/prod/v1/trips/t%2F1/events")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-api-key"), "secret-key")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-aeroscope-user"), "user-1")
-        XCTAssertEqual(request.value(forHTTPHeaderField: "x-aeroscope-user-key"), "user-secret")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer access-token-1")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Idempotency-Key"), key.uuidString)
         let body = try XCTUnwrap(request.httpBody)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -122,9 +120,9 @@ final class NetworkingTests: XCTestCase {
     }
 
     func testBackendSettingsValidation() {
-        XCTAssertNil(BackendSettings(baseURL: "", userId: "u", updatedAt: .now).url)
-        XCTAssertNil(BackendSettings(baseURL: "ftp://x", userId: "u", updatedAt: .now).url)
-        XCTAssertNotNil(BackendSettings(baseURL: " https://x.example/prod ", userId: "u", updatedAt: .now).url)
+        XCTAssertNil(BackendSettings(baseURL: "", updatedAt: .now).url)
+        XCTAssertNil(BackendSettings(baseURL: "ftp://x", updatedAt: .now).url)
+        XCTAssertNotNil(BackendSettings(baseURL: " https://x.example/prod ", updatedAt: .now).url)
         XCTAssertNil(CompanionModel.validate(baseURL: "https://abc.execute-api.ap-south-1.amazonaws.com/prod"))
         XCTAssertNil(CompanionModel.validate(baseURL: "http://localhost:8787"))
         XCTAssertNil(CompanionModel.validate(baseURL: "http://192.168.1.20:8787"))

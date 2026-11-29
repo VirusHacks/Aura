@@ -27,8 +27,7 @@ final class ModelWorkflowTests: XCTestCase {
 
     override func tearDown() async throws {
         try? FileManager.default.removeItem(at: store.directory)
-        try? keychain.set(nil, for: KeychainStore.apiKeyAccount)
-        try? keychain.set(nil, for: KeychainStore.userKeyAccount)
+        try? keychain.set(nil, for: KeychainStore.tokensAccount)
     }
 
     private func makeModel(baseURL: String? = "https://api.example.test/prod") -> AeroscopeModel {
@@ -299,23 +298,17 @@ final class ModelWorkflowTests: XCTestCase {
         XCTAssertEqual(relaunched.trip?.activeDuration(at: clock.now) ?? 0, 180, accuracy: 0.5)
     }
 
-    func testIdentityChangesOnlyWithItsKey() async throws {
-        try requireKeychain(keychain)
+    func testNewerBackendSettingsReplaceOlderOnes() async throws {
         let model = makeModel()
         await model.start()
-        let ownId = model.backendSettings.userId
-        XCTAssertNotNil(keychain.string(for: KeychainStore.userKeyAccount), "a user key is created on first use")
 
-        await model.handle(.backendSettings(BackendSettings(baseURL: "https://other.example/prod", userId: "phone-user",
+        await model.handle(.backendSettings(BackendSettings(baseURL: "https://other.example/prod",
                                                             updatedAt: clock.now.addingTimeInterval(60))))
-        XCTAssertEqual(model.backendSettings.userId, ownId, "settings alone never switch identity")
         XCTAssertEqual(model.backendSettings.baseURL, "https://other.example/prod")
 
-        let key = BackendCredentials.generateUserKey()
-        await model.handle(.credentials(CredentialTransfer(apiKey: "api", userId: "phone-user", userKey: key)))
-        XCTAssertEqual(model.backendSettings.userId, "phone-user")
-        XCTAssertEqual(keychain.string(for: KeychainStore.userKeyAccount), key)
-        XCTAssertTrue(model.hasApiKey)
+        await model.handle(.backendSettings(BackendSettings(baseURL: "https://stale.example/prod",
+                                                            updatedAt: clock.now.addingTimeInterval(30))))
+        XCTAssertEqual(model.backendSettings.baseURL, "https://other.example/prod", "older settings never win")
     }
 
     func testPushTokenRegistersDevice() async throws {

@@ -106,7 +106,7 @@ final class ConnectivityMessageTests: XCTestCase {
             .demoCommand(.setScenario(Scenario(preset: .winterStagnation, timeIndex: 7))),
             .pendingActions([action]),
             .actionResults(delivered: [action.id], dropped: []),
-            .credentials(CredentialTransfer(apiKey: nil, userId: "u", userKey: "k")),
+            .pairingCode("ABC123"),
             .requestSummary,
         ]
         for message in messages {
@@ -120,8 +120,8 @@ final class ConnectivityMessageTests: XCTestCase {
     func testContextSlotsOnlyForLatestState() {
         XCTAssertEqual(ConnectivityMessage.preferences(.default).contextSlot, "preferences")
         XCTAssertNil(ConnectivityMessage.pendingActions([]).contextSlot)
-        XCTAssertNil(ConnectivityMessage.credentials(CredentialTransfer(apiKey: "x", userId: "u", userKey: "k")).contextSlot,
-                     "secrets never sit in application context")
+        XCTAssertNil(ConnectivityMessage.pairingCode("ABC123").contextSlot,
+                     "one-off pairing codes never sit in application context")
     }
 }
 

@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import { AQI_BANDS, getAqiBand } from "@/lib/aqi";
 import type { TrendPoint } from "@/lib/simulation-engine";
+import { useIsLive } from "@/store/simulation-store";
 
 const AXIS = { fontSize: 10, fill: "var(--muted)" };
 
@@ -25,9 +26,10 @@ interface TipRow {
 }
 
 function TipBox({ title, rows }: { title: string; rows: TipRow[] }) {
+  const isLive = useIsLive();
   return (
     <div className="aq-panel-strong min-w-[140px] px-2.5 py-2 text-[11px]">
-      <div className="mb-1 text-[10px] font-semibold tracking-[0.08em] text-[var(--muted)]">{title} · SIMULATED</div>
+      <div className="mb-1 text-[10px] font-semibold tracking-[0.08em] text-[var(--muted)]">{title} · {isLive ? "FORECAST" : "SIMULATED"}</div>
       {rows.map((r) => {
         const band = getAqiBand(r.value);
         return (

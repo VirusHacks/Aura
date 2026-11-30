@@ -122,7 +122,7 @@ export function HowItWorks() {
         <div className="lp-how__intro">
           <Reveal>
             <h2 id="how-title" className="lp-display lp-h2">
-              How AEROSCOPE works
+              How Aura works
             </h2>
           </Reveal>
           <Reveal delay={0.1}>
@@ -144,18 +144,17 @@ export function HowItWorks() {
               <Drift>
                 <Image
                   src={zonesShot}
-                  alt="The AEROSCOPE simulation: a 3D model of Delhi with AQI labels floating over each neighbourhood"
+                  alt="The Aura live map: a 3D model of Delhi with AQI labels floating over each neighbourhood"
                   fill
                   sizes="(min-width: 1024px) 45vw, 100vw"
                   style={{ objectFit: "cover" }}
-                  placeholder="blur"
                 />
               </Drift>
             }
           >
             <p className="lp-body">
               Move across {j.readings.length} neighbourhoods, from Chandni Chowk to Anand Vihar. Haze, emission plumes and wind
-              are drawn into the city itself, and a timeline shows how the air changes from morning rush hour to night.
+              are drawn into the city itself, and a timeline shows the last 24 hours as recorded and the next 24 as forecast.
             </p>
           </Story>
 
@@ -201,7 +200,7 @@ export function HowItWorks() {
             }
           >
             <p className="lp-body">
-              Put the fastest route next to a cleaner one: average and peak AQI along the way, distance and time. In the demo,
+              Put the fastest route next to a cleaner one: average and peak AQI along the way, distance and time. In the sample walkthrough,
               turning east at {j.alertAt.name.split(" &")[0]} cuts modelled exposure by {j.saving}% for about {j.extraDistance}%
               more distance.
             </p>

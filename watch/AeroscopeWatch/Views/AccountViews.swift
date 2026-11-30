@@ -8,7 +8,7 @@ struct AccountSection: View {
     var body: some View {
         switch model.authState {
         case .signedIn(let email):
-            MetricRow(title: "Signed in", value: email ?? "AEROSCOPE account")
+            MetricRow(title: "Signed in", value: email ?? "Aura account")
             Button("Sign out", role: .destructive) { Task { await model.signOut() } }
         case .pairing(let code, _):
             PairingCodeView(code: code)
@@ -42,7 +42,7 @@ struct SignInCard: View {
             case .signingIn:
                 HStack { ProgressView(); Text("Signing in…").font(.footnote) }
             default:
-                Text("Link this watch to your AEROSCOPE account to go live.")
+                Text("Link this watch to your Aura account to go live.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                 if case .failed(let message) = model.authState {

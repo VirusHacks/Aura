@@ -1,6 +1,6 @@
-# AEROSCOPE Watch
+# Aura Watch
 
-Native Apple Watch app (with a minimal iPhone companion and backend) for AEROSCOPE,
+Native Apple Watch app (with a minimal iPhone companion and backend) for Aura,
 the Delhi air-quality digital twin. Start a trip, and the watch matches your position
 (or a simulated one) to a zone of the 3D city, warns you before you walk into poor
 air, offers a cleaner route, and reports every step to the backend so the dashboard
@@ -30,7 +30,7 @@ Nothing outside `watch/` was changed. The web app and its `infra/` stack are use
    current zone and AQI, destination and next zone, time-weighted average and peak
    exposure, zones, alerts, reroutes; Pause / Resume / End.
 3. **Alert** (sheet, haptic) — "Poor air ahead", AQI, zone, PM2.5, CPCB health
-   advice, origin (AEROSCOPE / OFFLINE ESTIMATE / DEMO). Actions: **Cleaner route**,
+   advice, origin (Aura / OFFLINE ESTIMATE / DEMO). Actions: **Cleaner route**,
    **Got it**, **Dismiss**.
 4. **Routes** — current vs cleaner route: via-zones, distance, minutes, average and
    peak AQI, exposure reduction. **Take cleaner route** updates the trip, the backend
@@ -42,7 +42,7 @@ Nothing outside `watch/` was changed. The web app and its `infra/` stack are use
 Notifications use the actionable `AQI_ALERT` category (**Cleaner route** / **Got it**)
 for both local alerts and APNs pushes.
 
-**iPhone companion** — backend URL and API key (Keychain), connection test, watch link
+**iPhone companion** — backend connection (defaults to Aura's AWS API), connection test, watch link
 and permission guidance, alert preferences, recent trips and alerts, demo remote
 (mode, scenario, advance, restart, "pollution spike"), and a relay queue that delivers
 actions the watch couldn't send.
@@ -88,39 +88,19 @@ curl -X POST localhost:8787/v1/trips/<tripId>/simulate -H 'x-aeroscope-user: <us
 
 (`tripId` and `userId` are in the dev server log.)
 
-## Deploy the backend (AWS)
+## Production backend (AWS)
 
-`backend/template.yaml` is a separate SAM stack that **reads** the existing stack's
-tables; it does not modify `infra/`. Not deployed or verified from this environment.
+Both apps ship with Aura's production API as the default server
+(`AEROSCOPE_API_BASE_URL` in `Config/Shared.xcconfig`): the CDK backend in
+[`../cloud`](../cloud/README.md), deployed in ap-south-1. Users sign in on the web dashboard
+(Amazon Cognito); the watch shows a short-lived pairing code, the signed-in dashboard
+approves it (**Live watch link → Pair Apple Watch**), and the watch then signs in with
+the pairing proof — no password on the watch. Readings, alerts and route comparisons
+use the live data pipeline.
 
-```bash
-cd watch/backend
-sam build && sam deploy --guided \
-  --parameter-overrides ZonesTableName=<ZoneBaselinesTableName> \
-                        ScenarioSnapshotsTableName=<ScenarioSnapshotsTableName>
-aws apigateway get-api-key --api-key <WatchApiKeyId> --include-value
-```
-
-Enter `WatchApiUrl` and the key in the iPhone app. Optional parameters:
-
-| Parameter | Enables |
-| --- | --- |
-| `ApnsPlatformApplicationArnSandbox` / `…Production` | Pushes via SNS. Create an SNS platform application (APNS_SANDBOX / APNS, token auth) whose bundle id is the **watch** app's (`<prefix>.companion.watchkitapp`). |
-| `AppSyncEventsHttpDomain` + `AppSyncEventsApiKey` | Real-time events for the dashboard (create an AppSync Events API with an `aeroscope` namespace). |
-| `OperatorKey` | The demo operator routes (`/simulate`, `PUT /v1/scenario`), sent as `x-aeroscope-operator-key`. Empty keeps them disabled. |
-
-Includes: API Gateway (API key + usage plan, X-Ray), one Lambda, a DynamoDB single
-table with TTL and PITR, 14-day logs, a Lambda-errors alarm, and EMF metrics in
-`Aeroscope/Watch` (`AlertsRaised`, `PushesSent`, `PushFailures`, `AuthFailures`, …).
-SNS permissions are scoped to the configured platform applications and their device
-endpoints, and are omitted when push is off. `cfn-lint` passes.
-
-**Security model.** The API key only meters access, and every watch carries it. Users are
-authenticated by `x-aeroscope-user` + `x-aeroscope-user-key`: a per-installation secret
-in the Keychain whose hash the backend pins on first use. The iPhone hands its id and
-key to the watch in one WatchConnectivity message, so both act as the same user.
-Operator routes need a separate key. The `OperatorKey` and AppSync key are plain Lambda
-environment variables; move them to Secrets Manager or SSM SecureString for production.
+The SAM stack in `backend/template.yaml` (API key + per-installation user key) is the
+original watch backend, superseded by `cloud/`; `backend/dev-server.mjs` remains the
+offline development server.
 
 ## Tests
 
@@ -164,16 +144,13 @@ offline → sync, live never falls back to demo, relaunch recovery).
 
 ## Limits and next steps
 
-- The web dashboard does not yet subscribe to the trip events; it needs a small
-  AppSync Events client that moves the avatar to `trip.location.world`
-  (see `docs/API.md`). That change belongs in the Next.js app, outside `watch/`.
-- No Cognito: identity is a per-installation key (above), which ties data to the device
-  rather than a person and is lost if the Keychain item is. The Lambda already prefers a
-  Cognito `sub` when an authorizer is attached.
-- Watch readings are the scenario model's simulated values, like the dashboard's —
-  not measurements.
+- Live mode uses Aura's AWS backend (the default server baked in via
+  `Config/Shared.xcconfig`): readings come from CPCB / DPCC monitoring stations, or the
+  CAMS model where no station is near, and are labelled LIVE. Demo mode replays a fixed,
+  simulated journey and is labelled DEMO.
 - Pushes need a paid developer team (remove `aps-environment` from
   `Config/AeroscopeWatch.entitlements` for a free team). Set `DEVELOPMENT_TEAM` and
-  `AEROSCOPE_BUNDLE_PREFIX` in `Config/Local.xcconfig` for device builds.
-- Not included: a watch-face complication (WidgetKit) and HealthKit workout sessions
+  `AEROSCOPE_BUNDLE_PREFIX` in `Config/Local.xcconfig` for device builds. Without
+  pushes, alerts still appear in the app.
+- Not included yet: a watch-face complication (WidgetKit) and HealthKit workout sessions
   for longer background runtime.

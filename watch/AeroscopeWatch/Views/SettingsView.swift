@@ -71,7 +71,9 @@ struct SettingsView: View {
             }
 
             Section {
-                Text("Readings come from AEROSCOPE's scenario model of Delhi and are simulated, not measured.")
+                Text(model.mode == .live
+                     ? "Live: readings come from CPCB/DPCC monitoring stations near each zone, or the CAMS air-quality model where no station reports. Values marked simulated come from the scenario model."
+                     : "Demo: readings come from Aura's scenario model of Delhi and are simulated, not measured.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

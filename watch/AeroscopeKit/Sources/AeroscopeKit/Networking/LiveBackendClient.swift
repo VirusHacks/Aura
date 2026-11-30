@@ -1,6 +1,6 @@
 import Foundation
 
-/// HTTPS client for the AEROSCOPE API on API Gateway. Every call carries the
+/// HTTPS client for the Aura API on API Gateway. Every call carries the
 /// signed-in user's Cognito access token; a 401 triggers one refresh and retry.
 public struct LiveBackendClient: AeroscopeBackend {
     /// Performs one HTTP exchange. Injected so tests can stub responses on

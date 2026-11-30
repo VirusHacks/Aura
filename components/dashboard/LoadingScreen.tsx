@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useSimStore } from "@/store/simulation-store";
 import { Logo } from "./TopNavigation";
 
-const STEPS = ["Laying out roads and the Yamuna", "Raising buildings and landmarks", "Loading demo air-quality zones", "Starting traffic and metro"];
+const STEPS = ["Laying out roads and the Yamuna", "Raising buildings and landmarks", "Connecting to CPCB monitoring stations", "Starting traffic and metro"];
 
 export function LoadingScreen() {
   const ready = useSimStore((s) => s.sceneReady);
@@ -33,7 +33,7 @@ export function LoadingScreen() {
             <div className="h-full rounded-full bg-[#0e7490] transition-[width] duration-500" style={{ width: `${ready ? 100 : 18 + step * 22}%` }} />
           </div>
           <p className="mt-3 text-[12px] text-[#5b6472]">{ready ? "City ready" : STEPS[step]}…</p>
-          <p className="mt-1 text-[10.5px] text-[#8a919b]">Stylised simulation · demo data</p>
+          <p className="mt-1 text-[10.5px] text-[#8a919b]">Live air quality · CPCB / DPCC stations</p>
         </div>
       </div>
     </div>

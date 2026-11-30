@@ -8,12 +8,9 @@
  */
 import { clampAqi, concentrationForIndex, getAqiCategory, isHighPollution } from "./aqi";
 import type {
-  PollutionSource,
   RegionId,
   ScenarioPreset,
   ScenarioPresetId,
-  SourceCategory,
-  SourceReading,
   TimeStep,
   ZoneBaseline,
   ZoneDataset,
@@ -171,33 +168,6 @@ export function computeZoneReading(
 
 export function computeReadings(dataset: ZoneDataset, timeIndex: number, presetId: ScenarioPresetId): ZoneReading[] {
   return dataset.zones.map((z) => computeZoneReading(z, timeIndex, presetId, dataset.provenance));
-}
-
-export function computeSourceReadings(
-  sources: PollutionSource[],
-  timeIndex: number,
-  presetId: ScenarioPresetId,
-): SourceReading[] {
-  const step = TIME_STEPS[timeIndex] ?? TIME_STEPS[0];
-  const preset = PRESET_BY_ID[presetId];
-  const categoryFactor = (c: SourceCategory) => {
-    switch (c) {
-      case "traffic":
-        return step.traffic * preset.trafficBoost;
-      case "construction":
-        return step.hour >= 8 && step.hour <= 19 ? 1 : 0.2;
-      case "commercial":
-        return step.hour >= 9 && step.hour <= 22 ? 1 : 0.35;
-      case "industrial":
-        return 0.9;
-      case "waste-burning":
-        return step.hour >= 18 || step.hour <= 6 ? 1.2 : 0.6;
-    }
-  };
-  return sources.map((s) => ({
-    ...s,
-    activity: Math.min(1, Math.round(s.baseActivity * categoryFactor(s.category) * 100) / 100),
-  }));
 }
 
 export interface CitySummary {

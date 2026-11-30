@@ -8,17 +8,28 @@ import { POLLUTION_SOURCES } from "../data/pollution-sources";
 import { DEFAULT_VIEW, type ZoomLevel } from "../lib/camera-presets";
 import {
   computeReadings,
-  computeSourceReadings,
   computeTrend,
   summarize,
   type CitySummary,
   type TrendPoint,
 } from "../lib/simulation-engine";
+import { istHour, liveReadings, stepForHour } from "../lib/live-data/readings";
+import { liveSourceReadings, offlineSourceReadings } from "../lib/live-data/source-signals";
+import { type Timeline, buildTimeline, readingsAt, timelineTrend, trendIndexFor } from "../lib/live-data/timeline";
 import type { ScenarioPresetId, SourceReading, ZoneDataset, ZoneReading } from "../types/air-quality";
+import type { LiveHistoryPoint, LiveSnapshot } from "../types/live";
 import type { CameraView, LayerId, LightingMode, Selection } from "../types/scene";
 
 export type DatasetStatus = "bundled" | "loading" | "ready" | "error";
 export type BottomTab = "zones" | "sources" | "trends";
+/**
+ * "live": real-world data (recorded, now, forecast) — the default.
+ * "scenario": the What-if simulator (presets × time of day on the bundled
+ * baselines). Chosen explicitly by the viewer, or the fallback when no live
+ * source can be reached. Always labelled as simulated.
+ */
+export type DataMode = "live" | "scenario";
+export type LiveDataStatus = "idle" | "loading" | "ready" | "error";
 
 export interface CameraRequest {
   view: CameraView;
@@ -30,12 +41,24 @@ interface Derived {
   sources: SourceReading[];
   summary: CitySummary;
   trend: TrendPoint[];
+  /** Live timeline (recorded · now · forecast); null offline. */
+  timeline: Timeline | null;
+  /** Index in `trend` matching the selected moment (for chart markers). */
+  trendIndex: number;
 }
 
 export interface SimulationState extends Derived {
   dataset: ZoneDataset;
   datasetStatus: DatasetStatus;
   datasetMessage: string | null;
+  dataMode: DataMode;
+  live: LiveSnapshot | null;
+  liveHistory: LiveHistoryPoint[];
+  liveStatus: LiveDataStatus;
+  liveMessage: string | null;
+  /** Selected point on the live timeline; null = now. */
+  timelineIndex: number | null;
+  /** Scenario step (offline fallback) and the lighting clock. */
   timeIndex: number;
   playing: boolean;
   preset: ScenarioPresetId;
@@ -54,6 +77,12 @@ export interface SimulationState extends Derived {
 
   setDataset: (dataset: ZoneDataset, status: DatasetStatus, message?: string | null) => void;
   setDatasetStatus: (status: DatasetStatus, message?: string | null) => void;
+  setLiveSnapshot: (snapshot: LiveSnapshot) => void;
+  setLiveStatus: (status: LiveDataStatus, message?: string | null) => void;
+  setDataMode: (mode: DataMode) => void;
+  setLiveHistory: (history: LiveHistoryPoint[]) => void;
+  setTimelineIndex: (i: number | null) => void;
+  stepTimeline: () => void;
   setTimeIndex: (i: number) => void;
   stepTime: () => void;
   setPlaying: (p: boolean) => void;
@@ -84,13 +113,36 @@ const DEFAULT_LAYERS: Record<LayerId, boolean> = {
   boundaries: false,
 };
 
-function derive(dataset: ZoneDataset, timeIndex: number, preset: ScenarioPresetId): Derived {
+type DeriveInput = Pick<SimulationState, "dataset" | "timeIndex" | "preset" | "dataMode" | "live" | "liveHistory" | "timelineIndex">;
+
+function derive({ dataset, timeIndex, preset, dataMode, live, liveHistory, timelineIndex }: DeriveInput): Derived & { timeIndex: number } {
+  if (dataMode === "live" && live) {
+    const timeline = buildTimeline(live, liveHistory);
+    const idx = timelineIndex === null ? timeline.nowIndex : Math.min(timeline.points.length - 1, Math.max(0, timelineIndex));
+    const point = timeline.points[idx];
+    const base = liveReadings(dataset, live, preset);
+    const readings = readingsAt(base, point);
+    const { trend, pointIndex } = timelineTrend(timeline, base);
+    return {
+      readings,
+      sources: liveSourceReadings(POLLUTION_SOURCES, live),
+      summary: summarize(readings),
+      trend: trend.length > 0 ? trend : computeTrend(dataset, preset),
+      timeline,
+      trendIndex: trendIndexFor(pointIndex, idx),
+      // Lighting follows the selected moment's real clock time.
+      timeIndex: stepForHour(istHour(point.time)).index,
+    };
+  }
   const readings = computeReadings(dataset, timeIndex, preset);
   return {
     readings,
-    sources: computeSourceReadings(POLLUTION_SOURCES, timeIndex, preset),
+    sources: offlineSourceReadings(POLLUTION_SOURCES),
     summary: summarize(readings),
     trend: computeTrend(dataset, preset),
+    timeline: null,
+    trendIndex: timeIndex,
+    timeIndex,
   };
 }
 
@@ -105,7 +157,12 @@ export const useSimStore = create<SimulationState>()(
       dataset: DEMO_DATASET,
       datasetStatus: "bundled",
       datasetMessage: null,
-      timeIndex: INITIAL_TIME,
+      dataMode: "scenario",
+      live: null,
+      liveHistory: [],
+      liveStatus: "idle",
+      liveMessage: null,
+      timelineIndex: null,
       playing: false,
       preset: INITIAL_PRESET,
       lighting: "auto",
@@ -120,19 +177,42 @@ export const useSimStore = create<SimulationState>()(
       bottomTab: "zones",
       helpOpen: false,
       sceneReady: false,
-      ...derive(DEMO_DATASET, INITIAL_TIME, INITIAL_PRESET),
+      ...derive({ dataset: DEMO_DATASET, timeIndex: INITIAL_TIME, preset: INITIAL_PRESET, dataMode: "scenario", live: null, liveHistory: [], timelineIndex: null }),
 
       setDataset: (dataset, status, message = null) =>
-        set((s) => ({ dataset, datasetStatus: status, datasetMessage: message, ...derive(dataset, s.timeIndex, s.preset) })),
+        set((s) => ({ dataset, datasetStatus: status, datasetMessage: message, ...derive({ ...s, dataset }) })),
       setDatasetStatus: (status, message = null) => set({ datasetStatus: status, datasetMessage: message }),
-      setTimeIndex: (i) => set((s) => ({ timeIndex: i, ...derive(s.dataset, i, s.preset) })),
+      // The first snapshot switches the city to Live; later refreshes keep a viewer's What-if choice.
+      setLiveSnapshot: (live) =>
+        set((s) => {
+          const dataMode: DataMode = s.live === null ? "live" : s.dataMode;
+          return { live, liveStatus: "ready", liveMessage: null, dataMode, timelineIndex: null, ...derive({ ...s, live, dataMode, timelineIndex: null }) };
+        }),
+      setLiveStatus: (liveStatus, liveMessage = null) => set({ liveStatus, liveMessage }),
+      setDataMode: (dataMode) =>
+        set((s) => {
+          if (dataMode === "live" && !s.live) return {};
+          return { dataMode, timelineIndex: null, playing: false, ...derive({ ...s, dataMode, timelineIndex: null }) };
+        }),
+      setLiveHistory: (liveHistory) => set((s) => ({ liveHistory, timelineIndex: null, ...derive({ ...s, liveHistory, timelineIndex: null }) })),
+      setTimelineIndex: (i) => set((s) => ({ timelineIndex: i, ...derive({ ...s, timelineIndex: i }) })),
+      stepTimeline: () => {
+        const s = get();
+        if (!s.timeline) return;
+        const cur = s.timelineIndex ?? s.timeline.nowIndex;
+        s.setTimelineIndex((cur + 1) % s.timeline.points.length);
+      },
+      // Offline fallback only (no live data): steps through the sample day.
+      setTimeIndex: (i) => set((s) => derive({ ...s, timeIndex: i })),
       stepTime: () => {
-        const i = (get().timeIndex + 1) % 8;
-        get().setTimeIndex(i);
+        const s = get();
+        if (s.dataMode === "live" && s.timeline) return s.stepTimeline();
+        s.setTimeIndex((s.timeIndex + 1) % 8);
       },
       setPlaying: (p) => set({ playing: p }),
-      resetTimeline: () => set((s) => ({ playing: false, timeIndex: INITIAL_TIME, ...derive(s.dataset, INITIAL_TIME, s.preset) })),
-      setPreset: (p) => set((s) => ({ preset: p, ...derive(s.dataset, s.timeIndex, p) })),
+      resetTimeline: () =>
+        set((s) => ({ playing: false, timelineIndex: null, ...derive({ ...s, timelineIndex: null, timeIndex: INITIAL_TIME }) })),
+      setPreset: (p) => set((s) => ({ preset: p, ...derive({ ...s, preset: p }) })),
       setLighting: (l) => set({ lighting: l }),
       toggleLayer: (id) => set((s) => ({ layers: { ...s.layers, [id]: !s.layers[id] } })),
       select: (selection, view) =>
@@ -169,4 +249,16 @@ export function useSelectedZoneId(): string | null {
     if (sel.kind === "source") return s.sources.find((x) => x.id === sel.id)?.zoneId ?? null;
     return LANDMARK_BY_ID[sel.id]?.zoneId ?? null;
   });
+}
+
+/** True when the city shows real-world (measured / modelled) data rather than a what-if scenario. */
+export function useIsLive(): boolean {
+  return useSimStore((s) => s.dataMode === "live" && s.live !== null);
+}
+
+/** What the city is showing: live data, a viewer-chosen What-if scenario, or the offline fallback. */
+export type DataView = "live" | "whatif" | "offline";
+
+export function useDataView(): DataView {
+  return useSimStore((s) => (s.dataMode === "live" && s.live !== null ? "live" : s.live !== null ? "whatif" : "offline"));
 }

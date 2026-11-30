@@ -18,6 +18,7 @@ import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as events from "aws-cdk-lib/aws-events";
 import * as targets from "aws-cdk-lib/aws-events-targets";
 import * as iam from "aws-cdk-lib/aws-iam";
+import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import type { NodejsFunction } from "aws-cdk-lib/aws-lambda-nodejs";
 import * as logs from "aws-cdk-lib/aws-logs";
 import * as sns from "aws-cdk-lib/aws-sns";
@@ -37,6 +38,9 @@ export interface AppStackProps extends StackProps {
 type Method = "GET" | "POST" | "PUT";
 
 export class AppStack extends Stack {
+  /** HTTP API base URL, consumed by the web stack. */
+  readonly apiUrl: string;
+
   constructor(scope: Construct, id: string, props: AppStackProps) {
     super(scope, id, props);
     const { config, data } = props;
@@ -187,6 +191,49 @@ export class AppStack extends Stack {
       notifierFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["sns:Publish"], resources: endpoints }));
     }
 
+    // ---------------------------------------------------------------- Live air quality (ingestion)
+    // API keys are SecureString parameters created once by the operator (see cloud/README.md);
+    // CloudFormation cannot create SecureStrings, and keys never belong in code or context.
+    const keyParam = (n: string) => `/aeroscope/${config.stage}/${n}`;
+    const keyParams = { openaq: keyParam("openaq-api-key"), dataGovIn: keyParam("data-gov-in-api-key"), firms: keyParam("firms-map-key") };
+    const ingestFn = makeFunction(this, "AirIngest", {
+      entry: "air-ingest",
+      description: "Every 30 min: CPCB/OpenAQ stations + CAMS model → zone values → DynamoDB + S3",
+      environment: {
+        STAGE: config.stage,
+        AIR_TABLE: data.airSnapshots.tableName,
+        AIR_HISTORY_DAYS: "7",
+        ARCHIVE_BUCKET: data.airArchive.bucketName,
+        OPENAQ_KEY_PARAM: keyParams.openaq,
+        DATA_GOV_IN_KEY_PARAM: keyParams.dataGovIn,
+        FIRMS_KEY_PARAM: keyParams.firms,
+      },
+      memorySize: 256,
+      timeout: Duration.seconds(60),
+      logRetentionDays: config.logRetentionDays,
+      namespace,
+      serviceName: "aeroscope-air-ingest",
+    });
+    data.airSnapshots.grantReadWriteData(ingestFn);
+    data.airArchive.grantPut(ingestFn);
+    ingestFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ["ssm:GetParameters"],
+        resources: Object.values(keyParams).map((n) => `arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${n}`),
+      }),
+    );
+    new events.Rule(this, "AirIngestSchedule", {
+      ruleName: name("air-ingest-schedule"),
+      description: "Refresh live air quality (stations report hourly)",
+      schedule: events.Schedule.rate(Duration.minutes(30)),
+      targets: [new targets.LambdaFunction(ingestFn, { retryAttempts: 1, maxEventAge: Duration.minutes(10) })],
+    });
+    // Every function that turns a position into a reading uses the live snapshot when it is fresh.
+    for (const f of [publicFn, tripsFn, alertsFn, routesFn]) {
+      f.addEnvironment("AIR_TABLE", data.airSnapshots.tableName);
+      data.airSnapshots.grantReadData(f);
+    }
+
     const realtimeFn = fn("RealtimePublisher", "realtime-publisher", "Domain events → AppSync Events user channels", {}, 256);
     realtime.grantPublish(realtimeFn);
 
@@ -197,19 +244,37 @@ export class AppStack extends Stack {
     const notifierDlq = dlq("NotifierDlq");
     const source = ["aeroscope.api"];
 
+    // EventBridge → SQS → Lambda: one trip action emits several domain events, and a
+    // queue with a bounded consumer (maxConcurrency) turns that burst into small
+    // batches instead of one concurrent Lambda per event. Failed messages retry
+    // individually, then go to the dead-letter queue.
+    const workQueue = (id: string, dlq: sqs.Queue) =>
+      new sqs.Queue(this, id, {
+        queueName: name(id.toLowerCase()),
+        visibilityTimeout: Duration.seconds(60),
+        retentionPeriod: Duration.hours(1),
+        encryption: sqs.QueueEncryption.SQS_MANAGED,
+        enforceSSL: true,
+        deadLetterQueue: { queue: dlq, maxReceiveCount: 4 },
+      });
+    const realtimeQueue = workQueue("RealtimeQueue", realtimeDlq);
+    const notifierQueue = workQueue("NotifierQueue", notifierDlq);
+    realtimeFn.addEventSource(new SqsEventSource(realtimeQueue, { batchSize: 10, maxBatchingWindow: Duration.seconds(1), maxConcurrency: 2, reportBatchItemFailures: true }));
+    notifierFn.addEventSource(new SqsEventSource(notifierQueue, { batchSize: 10, maxConcurrency: 2, reportBatchItemFailures: true }));
+
     // Every domain event is mirrored to the owner's real-time channel.
     const realtimeRule = new events.Rule(this, "ToRealtime", {
       eventBus: bus,
       ruleName: name("to-realtime"),
       eventPattern: { source, detailType: Object.values(DOMAIN_EVENTS) },
-      targets: [new targets.LambdaFunction(realtimeFn, { retryAttempts: 4, maxEventAge: Duration.minutes(5), deadLetterQueue: realtimeDlq })],
+      targets: [new targets.SqsQueue(realtimeQueue, { retryAttempts: 4, maxEventAge: Duration.minutes(5), deadLetterQueue: realtimeDlq })],
     });
     // New alerts go to the notifier. The notifier emits nothing, so rules cannot loop.
     const alertRule = new events.Rule(this, "AlertToNotifier", {
       eventBus: bus,
       ruleName: name("alert-to-notifier"),
       eventPattern: { source, detailType: [DOMAIN_EVENTS.AlertCreated] },
-      targets: [new targets.LambdaFunction(notifierFn, { retryAttempts: 2, maxEventAge: Duration.hours(1), deadLetterQueue: notifierDlq })],
+      targets: [new targets.SqsQueue(notifierQueue, { retryAttempts: 2, maxEventAge: Duration.hours(1), deadLetterQueue: notifierDlq })],
     });
 
     // ---------------------------------------------------------------- HTTP API
@@ -264,7 +329,7 @@ export class AppStack extends Stack {
         ...(authenticated ? { authorizer: jwt } : {}),
       }));
 
-    for (const p of ["/v1/health", "/v1/client-config", "/v1/city", "/v1/air-quality/zones", "/v1/air-quality/zones/{zoneId}", "/v1/air-quality/current", "/v1/scenario", "/v1/pairing/{pairingId}"]) {
+    for (const p of ["/v1/health", "/v1/client-config", "/v1/city", "/v1/air/live", "/v1/air/history", "/v1/air-quality/zones", "/v1/air-quality/zones/{zoneId}", "/v1/air-quality/current", "/v1/scenario", "/v1/pairing/{pairingId}"]) {
       route("GET", p, publicFn, false);
     }
     route("POST", "/v1/pairing", publicFn, false);
@@ -306,7 +371,7 @@ export class AppStack extends Stack {
     const custom = (metricName: string, service: string, dims: Record<string, string> = {}) =>
       new cloudwatch.Metric({ namespace, metricName, dimensionsMap: { Service: service, ...dims }, statistic: "Sum", period: fiveMin });
     const apiFns = [publicFn, tripsFn, alertsFn, routesFn, settingsFn];
-    const allFns = [...apiFns, notifierFn, realtimeFn];
+    const allFns = [...apiFns, notifierFn, realtimeFn, ingestFn];
 
     alarm("Api5xx", apiMetric("5xx"), 5, "HTTP API returned 5xx responses");
     for (const f of allFns) alarm(`${f.node.id}Errors`, f.metricErrors({ period: fiveMin }), 1, `${f.node.id} Lambda errors`);
@@ -316,8 +381,37 @@ export class AppStack extends Stack {
     alarm("RealtimeRuleFailures", new cloudwatch.Metric({ namespace: "AWS/Events", metricName: "FailedInvocations", dimensionsMap: { EventBusName: bus.eventBusName, RuleName: realtimeRule.ruleName }, statistic: "Sum", period: fiveMin }), 1, "EventBridge could not invoke the real-time publisher");
     alarm("AlertRuleFailures", new cloudwatch.Metric({ namespace: "AWS/Events", metricName: "FailedInvocations", dimensionsMap: { EventBusName: bus.eventBusName, RuleName: alertRule.ruleName }, statistic: "Sum", period: fiveMin }), 1, "EventBridge could not invoke the notifier");
 
+    // Live data must stay fresh: no successful ingestion in 90 minutes pages the operator.
+    const ingestMetric = (metricName: string, statistic = "Sum", period = Duration.minutes(30)) =>
+      new cloudwatch.Metric({ namespace, metricName, dimensionsMap: { Service: "aeroscope-air-ingest" }, statistic, period });
+    new cloudwatch.Alarm(this, "LiveDataStale", {
+      alarmName: name("LiveDataStale"),
+      alarmDescription: "No live air-quality snapshot stored for 90 minutes: readings fall back to the scenario model",
+      metric: ingestMetric("IngestSuccess"),
+      threshold: 1,
+      evaluationPeriods: 3,
+      comparisonOperator: cloudwatch.ComparisonOperator.LESS_THAN_THRESHOLD,
+      treatMissingData: cloudwatch.TreatMissingData.BREACHING,
+    }).addAlarmAction(new cwActions.SnsAction(alarmTopic));
+
     const dashboard = new cloudwatch.Dashboard(this, "Dashboard", { dashboardName: name("operations"), defaultInterval: Duration.hours(3) });
     dashboard.addWidgets(
+      new cloudwatch.GraphWidget({
+        title: "Live data: zones measured / stations used",
+        left: [ingestMetric("MeasuredZones", "Maximum"), ingestMetric("StationsUsed", "Maximum")],
+        right: [ingestMetric("MeasuredDataAgeMinutes", "Maximum")],
+        width: 12,
+      }),
+      new cloudwatch.GraphWidget({
+        title: "Live data: ingestion runs / failures / sources down",
+        left: [ingestMetric("IngestSuccess"), ingestMetric("IngestFailures")],
+        right: [
+          new cloudwatch.Metric({ namespace, metricName: "SourceUnavailable", dimensionsMap: { Service: "aeroscope-air-ingest", Source: "openaq" }, statistic: "Sum", period: Duration.minutes(30), label: "OpenAQ down" }),
+          new cloudwatch.Metric({ namespace, metricName: "SourceUnavailable", dimensionsMap: { Service: "aeroscope-air-ingest", Source: "cpcb" }, statistic: "Sum", period: Duration.minutes(30), label: "CPCB down" }),
+          new cloudwatch.Metric({ namespace, metricName: "SourceUnavailable", dimensionsMap: { Service: "aeroscope-air-ingest", Source: "open-meteo" }, statistic: "Sum", period: Duration.minutes(30), label: "CAMS down" }),
+        ],
+        width: 12,
+      }),
       new cloudwatch.GraphWidget({ title: "API requests / errors", left: [apiMetric("Count"), apiMetric("4xx"), apiMetric("5xx")], width: 12 }),
       new cloudwatch.GraphWidget({ title: "API latency (p90, ms)", left: [apiMetric("Latency", "p90")], width: 12 }),
       new cloudwatch.GraphWidget({ title: "Lambda errors", left: allFns.map((f) => f.metricErrors({ period: fiveMin, label: f.node.id })), width: 12 }),
@@ -354,7 +448,12 @@ export class AppStack extends Stack {
       }),
     );
 
+    this.apiUrl = api.apiEndpoint;
     new CfnOutput(this, "ApiUrl", { value: api.apiEndpoint });
+    new CfnOutput(this, "AirIngestFunction", { value: ingestFn.functionName });
+    new CfnOutput(this, "OpenAqKeyParameter", { value: keyParams.openaq });
+    new CfnOutput(this, "DataGovInKeyParameter", { value: keyParams.dataGovIn });
+    new CfnOutput(this, "FirmsKeyParameter", { value: keyParams.firms });
     new CfnOutput(this, "RealtimeHttpDomain", { value: realtime.httpDns });
     new CfnOutput(this, "RealtimeDomain", { value: realtime.realtimeDns });
     new CfnOutput(this, "EventBusName", { value: bus.eventBusName });

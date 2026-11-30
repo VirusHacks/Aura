@@ -1,13 +1,14 @@
 "use client";
 
-import { ArrowLeft, Building, ChevronDown, Droplets, Gauge, Thermometer, Wind, X } from "lucide-react";
+import { ArrowLeft, Building, ChevronDown, Clock, Droplets, Gauge, RadioTower, Thermometer, Wind, X } from "lucide-react";
 import { CITY_REGIONS } from "@/data/city-regions";
 import { LANDMARK_BY_ID } from "@/data/landmarks";
 import { getAqiBand } from "@/lib/aqi";
 import { BUILDING_KINDS, getCityModel } from "@/lib/city-generator";
 import { REGION_LABEL, SOURCE_COLOR, SOURCE_LABEL, compass, formatScenarioTime } from "@/lib/formatting";
-import { PRESET_BY_ID, TIME_STEPS } from "@/lib/simulation-engine";
-import { useSelectedZoneId, useSimStore } from "@/store/simulation-store";
+import { ageLabel, cleanestHour, istClock } from "@/lib/live-data/readings";
+import { PRESET_BY_ID } from "@/lib/simulation-engine";
+import { useDataView, useSelectedZoneId, useSimStore } from "@/store/simulation-store";
 import type { SourceCategory, ZoneReading } from "@/types/air-quality";
 import { SOURCE_ICON } from "../ui/source-icons";
 import { AqiBadge, AqiGauge, AqiScale, AqiValue } from "../ui/Aqi";
@@ -46,14 +47,119 @@ export function SourceChips({ sources }: { sources: SourceCategory[] }) {
   );
 }
 
+/** Live mode: which stations measured this zone (or that it is modelled), and how old the value is. */
+function LiveProvenance({ zone }: { zone: ZoneReading }) {
+  const live = zone.live!;
+  const snapshot = useSimStore((s) => s.live);
+  const measured = live.kind === "measured";
+  const forecast = live.kind === "forecast";
+  const recorded = !forecast && snapshot !== null && live.observedAt < snapshot.generatedAt && live.stations.length === 0 && measured;
+  const badge = forecast ? "FORECAST" : measured ? "MEASURED" : "MODELLED · CAMS";
+  return (
+    <div className="space-y-2 border-t border-[var(--line)] pt-2.5 text-[10.5px] text-[var(--muted)]">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className={`aq-badge ${measured ? "bg-[rgba(47,158,68,0.14)] text-[#2f9e44]" : forecast ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "bg-[var(--amber-soft)] text-[var(--amber)]"}`}>
+          {badge}
+        </span>
+        <span className="aq-num">
+          {forecast ? `For ${istClock(live.observedAt)} IST` : `${recorded ? "Recorded" : "Observed"} ${istClock(live.observedAt)} IST · ${ageLabel(live.observedAt)}`}
+        </span>
+      </div>
+      {forecast ? (
+        <p>CAMS atmospheric-model forecast for this hour, scaled to this zone&apos;s latest station reading.</p>
+      ) : recorded ? (
+        <p>Value recorded by the Aura pipeline from CPCB / DPCC stations near this zone.</p>
+      ) : measured ? (
+        <ul className="space-y-1" aria-label="Contributing monitoring stations">
+          {live.stations.map((st) => (
+            <li key={st.id} className="flex items-center gap-1.5">
+              <RadioTower size={11} className="shrink-0 text-[#2f9e44]" aria-hidden />
+              <span className="min-w-0 flex-1 truncate text-[var(--ink-2)]" title={st.name}>
+                {st.name}
+              </span>
+              <span className="aq-num shrink-0">{st.distanceKm} km</span>
+              <span className="aq-num w-9 shrink-0 text-right">{Math.round(st.weight * 100)}%</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No reference station within 6 km reported in the last 3 hours, so this value is the CAMS atmospheric model for this area — an estimate, not a measurement.</p>
+      )}
+      {snapshot && (
+        <p className="text-[var(--faint)]">
+          Sources: {snapshot.sources.filter((s) => s.ok).map((s) => s.attribution).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** "Leave later" advice from the zone's bias-corrected CAMS forecast. */
+function CleanestTime({ zoneId }: { zoneId: string }) {
+  const snapshot = useSimStore((s) => s.live);
+  const best = snapshot ? cleanestHour(snapshot, zoneId, 12) : null;
+  if (!best || best.nowAqi - best.aqi < 15) return null;
+  const pct = Math.round(((best.nowAqi - best.aqi) / best.nowAqi) * 100);
+  return (
+    <div className="flex items-start gap-2 rounded-[10px] border border-[var(--line)] p-2.5 text-[11.5px] text-[var(--ink-2)]">
+      <Clock size={14} className="mt-0.5 shrink-0 text-[var(--accent)]" aria-hidden />
+      <span>
+        Cleanest in the next 12 h: <span className="aq-num font-semibold">{istClock(best.time)}</span> (AQI{" "}
+        <span className="aq-num font-semibold">{best.aqi}</span>, {pct}% lower than now). <span className="text-[var(--muted)]">Forecast — CAMS model scaled to current readings.</span>
+      </span>
+    </div>
+  );
+}
+
+/** The nearest station's gas readings: real evidence of what is burning nearby. */
+function StationMix({ zone }: { zone: ZoneReading }) {
+  const snapshot = useSimStore((s) => s.live);
+  const id = zone.live?.stations[0]?.id;
+  const st = id ? snapshot?.stations.find((s) => s.id === id) : undefined;
+  const gases = st?.subIndex;
+  if (!st || !gases || Object.keys(gases).length === 0) return null;
+  const rows: { key: keyof typeof gases; label: string; hint: string }[] = [
+    { key: "no2", label: "NO₂", hint: "vehicle exhaust" },
+    { key: "co", label: "CO", hint: "incomplete combustion, traffic" },
+    { key: "so2", label: "SO₂", hint: "coal / diesel / industry" },
+    { key: "o3", label: "O₃", hint: "sunlight + traffic gases" },
+  ];
+  return (
+    <div>
+      <div className="aq-eyebrow mb-1.5">Pollutant mix at {st.name.replace(/,?\s*Delhi.*$/i, "")}</div>
+      <div className="space-y-1">
+        {rows
+          .filter((r) => gases[r.key] !== undefined)
+          .map((r) => {
+            const v = gases[r.key]!;
+            return (
+              <div key={r.key} className="flex items-center gap-2 text-[11px]">
+                <span className="w-8 font-semibold text-[var(--ink-2)]">{r.label}</span>
+                <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--hover)]">
+                  <span className="block h-full rounded-full" style={{ width: `${Math.min(100, (v / 300) * 100)}%`, background: getAqiBand(v).color }} />
+                </span>
+                <span className="aq-num w-7 text-right font-semibold">{v}</span>
+                <span className="hidden w-[150px] truncate text-[10px] text-[var(--faint)] lg:inline">{r.hint}</span>
+              </div>
+            );
+          })}
+      </div>
+      <p className="mt-1 text-[10px] text-[var(--faint)]">CPCB sub-indices (0–500) from the station&apos;s latest CPCB update.</p>
+    </div>
+  );
+}
+
 function ProvenanceFooter({ zone }: { zone: ZoneReading }) {
+  const view = useDataView();
   const preset = useSimStore((s) => s.preset);
+  if (zone.live) return <LiveProvenance zone={zone} />;
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-[var(--line)] pt-2.5 text-[10.5px] text-[var(--muted)]">
-      <span className="aq-badge bg-[var(--amber-soft)] text-[var(--amber)]">{zone.provenance === "verified" ? "VERIFIED BASELINE" : "DEMO DATA"}</span>
-      <span className="aq-badge bg-[var(--hover)] text-[var(--muted)]">SIMULATED</span>
-      <span className="aq-num">
-        Scenario time {formatScenarioTime(zone.timestamp)} IST · {PRESET_BY_ID[preset].label}
+      <span className="aq-badge bg-[var(--amber-soft)] text-[var(--amber)]">{view === "whatif" ? "WHAT-IF · SIMULATED" : "OFFLINE · SIMULATED"}</span>
+      <span>
+        {view === "whatif"
+          ? `${PRESET_BY_ID[preset].label} at ${formatScenarioTime(zone.timestamp)} IST — a simulation, not a measurement.`
+          : `Live sources are unreachable; showing the simulator (${formatScenarioTime(zone.timestamp)} IST).`}
       </span>
     </div>
   );
@@ -61,7 +167,8 @@ function ProvenanceFooter({ zone }: { zone: ZoneReading }) {
 
 function ZoneDetail({ zone }: { zone: ZoneReading }) {
   const trend = useSimStore((s) => s.trend);
-  const timeIndex = useSimStore((s) => s.timeIndex);
+  const trendIndex = useSimStore((s) => s.trendIndex);
+  const isLive = zone.live !== undefined;
   const band = getAqiBand(zone.aqi);
   return (
     <div className="flex flex-col gap-3.5">
@@ -90,18 +197,44 @@ function ZoneDetail({ zone }: { zone: ZoneReading }) {
           unit={`m/s ${compass(zone.windFrom)}`}
         />
       </div>
-      <div>
-        <div className="aq-eyebrow mb-2">Representative sources</div>
-        <SourceChips sources={zone.sources} />
-      </div>
+      {isLive && <CleanestTime zoneId={zone.id} />}
+      {isLive && <StationMix zone={zone} />}
       <div>
         <div className="mb-1 flex items-center justify-between">
-          <span className="aq-eyebrow">AQI through the simulated day</span>
-          <span className="text-[10px] text-[var(--faint)]">now {TIME_STEPS[timeIndex].label}</span>
+          <span className="aq-eyebrow">{isLive ? "Recorded · now · forecast" : "What-if · simulated day"}</span>
+          <span className="text-[10px] text-[var(--faint)]">{isLive ? "every 3 h" : ""}</span>
         </div>
-        <ZoneTrendChart trend={trend} zoneId={zone.id} currentIndex={timeIndex} />
+        <ZoneTrendChart trend={trend} zoneId={zone.id} currentIndex={trendIndex} />
       </div>
       <ProvenanceFooter zone={zone} />
+    </div>
+  );
+}
+
+/** Satellite fire detections (NASA FIRMS): crop-residue burning upwind and fires near the city. */
+function FireSummaryCard() {
+  const fires = useSimStore((s) => s.live?.fires ?? null);
+  const weather = useSimStore((s) => s.live?.weather ?? null);
+  if (!fires) return null;
+  // North-westerly winds (270°–360°) carry Punjab / Haryana smoke towards Delhi.
+  const fromNw = weather ? weather.windFrom >= 270 || weather.windFrom <= 10 : false;
+  return (
+    <div className="rounded-[10px] border border-[var(--line)] p-2.5 text-[11.5px] text-[var(--ink-2)]">
+      <div className="aq-eyebrow mb-1.5">Fires seen by satellite · last {fires.windowHours} h</div>
+      <div className="flex items-baseline gap-4">
+        <span>
+          <span className="aq-num text-[20px] font-semibold text-[var(--ink)]">{fires.regionCount}</span> <span className="text-[var(--muted)]">{fires.regionLabel}</span>
+        </span>
+        <span>
+          <span className="aq-num text-[20px] font-semibold text-[var(--ink)]">{fires.nearCityCount}</span> <span className="text-[var(--muted)]">within 50 km</span>
+        </span>
+      </div>
+      {weather && (
+        <p className="mt-1 text-[10.5px] text-[var(--muted)]">
+          Wind from {Math.round(weather.windFrom)}° at {weather.windSpeed} m/s{fromNw ? " — blowing from the crop-burning belt towards Delhi." : "."}
+        </p>
+      )}
+      <p className="mt-1 text-[10px] text-[var(--faint)]">NASA FIRMS (VIIRS 375 m) thermal detections; evidence of burning, not its share of Delhi&apos;s PM2.5.</p>
     </div>
   );
 }
@@ -109,7 +242,8 @@ function ZoneDetail({ zone }: { zone: ZoneReading }) {
 function CityOverview() {
   const summary = useSimStore((s) => s.summary);
   const readings = useSimStore((s) => s.readings);
-  const preset = useSimStore((s) => s.preset);
+  const dataMode = useSimStore((s) => s.dataMode);
+  const live = useSimStore((s) => s.live);
   const ranked = [...readings].sort((a, b) => b.aqi - a.aqi);
   const top = ranked.slice(0, 5);
   const best = ranked[ranked.length - 1];
@@ -152,10 +286,31 @@ function CityOverview() {
           ))}
         </div>
       </div>
-      <p className="rounded-[10px] border border-[var(--line)] p-2.5 text-[11px] leading-relaxed text-[var(--muted)]">
-        <span className="font-medium text-[var(--ink-2)]">{PRESET_BY_ID[preset].label}.</span> {PRESET_BY_ID[preset].description} Select any zone,
-        landmark, building or source in the city to inspect it.
-      </p>
+      {dataMode === "live" && live ? (
+        <>
+          <FireSummaryCard />
+          <p className="rounded-[10px] border border-[var(--line)] p-2.5 text-[11px] leading-relaxed text-[var(--muted)]">
+            <span className="font-medium text-[var(--ink-2)]">Live air quality.</span>{" "}
+            {live.measuredZones === live.zones.length
+              ? `Every zone is measured by nearby CPCB / DPCC reference stations (${live.stations.length} stations).`
+              : `${live.measuredZones} of ${live.zones.length} zones are measured by nearby CPCB / DPCC stations; the rest use the CAMS air-quality model.`}{" "}
+            Select any zone to see its stations and pollutant mix.
+          </p>
+        </>
+      ) : (
+        <p className="rounded-[10px] border border-[var(--line)] p-2.5 text-[11px] leading-relaxed text-[var(--muted)]">
+          {live ? (
+            <>
+              <span className="font-medium text-[var(--ink-2)]">What-if mode.</span> A simulation of how the city responds to weather and time of day — not measurements.
+              Switch to LIVE for real readings.
+            </>
+          ) : (
+            <>
+              <span className="font-medium text-[var(--ink-2)]">Offline.</span> Live sources are unreachable, so the city shows the What-if simulator. It reconnects automatically.
+            </>
+          )}
+        </p>
+      )}
     </div>
   );
 }
@@ -166,8 +321,9 @@ function useHeader() {
   const sources = useSimStore((s) => s.sources);
   const zoneId = useSelectedZoneId();
   const zoneCount = useSimStore((s) => s.summary.zoneCount);
+  const isLive = useSimStore((s) => s.dataMode === "live" && s.live !== null);
   const zone = readings.find((r) => r.id === zoneId) ?? null;
-  if (!selection) return { eyebrow: "City overview", title: `Delhi · ${zoneCount} zones`, sub: "Stylised simulation", zone: null, extra: null };
+  if (!selection) return { eyebrow: "City overview", title: `Delhi · ${zoneCount} zones`, sub: isLive ? "Live air quality · schematic city" : "What-if simulation", zone: null, extra: null };
   if (selection.kind === "zone" && zone) return { eyebrow: "Air-quality zone", title: zone.name, sub: REGION_LABEL[zone.region], zone, extra: null };
   if (selection.kind === "landmark") {
     const l = LANDMARK_BY_ID[selection.id];
@@ -201,12 +357,13 @@ function useHeader() {
             </div>
             <div>
               <div className="flex justify-between text-[10.5px] text-[var(--muted)]">
-                <span>Activity index (demo, relative)</span>
-                <span className="aq-num font-semibold text-[var(--ink)]">{s.activity.toFixed(2)}</span>
+                <span>{s.live ? "Live signal" : "No live signal"}</span>
+                <span className="aq-num font-semibold text-[var(--ink)]">{s.live ? `${Math.round(s.activity * 100)}%` : "—"}</span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[var(--hover)]">
-                <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${s.activity * 100}%`, transition: "width 0.5s ease" }} />
+                <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${s.live ? s.activity * 100 : 0}%`, transition: "width 0.5s ease" }} />
               </div>
+              <p className="mt-1 text-[10.5px] text-[var(--muted)]">{s.basis}</p>
             </div>
           </div>
         ),

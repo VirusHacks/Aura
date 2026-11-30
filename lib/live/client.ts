@@ -1,5 +1,5 @@
 /**
- * Browser client for the AEROSCOPE API. Holds short-lived tokens in memory only
+ * Browser client for the Aura API. Holds short-lived tokens in memory only
  * (the refresh token stays in an httpOnly cookie handled by /api/auth/*).
  */
 import type { ClientConfig } from "@/types/api";

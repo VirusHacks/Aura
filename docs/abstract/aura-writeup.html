@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Aura: Technical Write-up · Campus to Cloud</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --ink: #111418; --text: #262b33; --muted: #5a6170; --faint: #8b919c; --rule: #e4e7eb; --panel: #f6f7f9;
+    --blue: #1f6feb; --blue-soft: #e8f0fd; --green: #11845a; --green-soft: #e5f4ec;
+    --amber: #b06a00; --amber-soft: #fcf1de; --aws: #e57f00; --aws-soft: #fff3e3; --red: #c23b3b;
+    --mono: "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { font: 8.4pt/1.4 -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--text); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .page { width: 210mm; height: 297mm; padding: 10mm 13mm 13mm; position: relative; overflow: hidden; break-after: page; }
+  .page:last-child { break-after: auto; }
+  .foot { position: absolute; left: 13mm; right: 13mm; bottom: 6mm; display: flex; justify-content: space-between; gap: 10px; color: var(--faint); font-size: 6.9pt; border-top: 1px solid var(--rule); padding-top: 3px; }
+  h1 { font-size: 19pt; line-height: 1.1; margin: 3px 0 0; letter-spacing: -.015em; color: var(--ink); }
+  h2 { font-size: 10.8pt; margin: 8px 0 4px; color: var(--ink); display: flex; align-items: center; gap: 7px; }
+  h2 .n { display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--ink); color: #fff; font-size: 8.2pt; }
+  h2::after { content: ""; flex: 1; height: 1px; background: var(--rule); margin-left: 4px; }
+  h3 { font-size: 8.9pt; margin: 0 0 3px; color: var(--ink); }
+  p { margin: 0 0 4px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 7.7pt; }
+  code, .mono { font-family: var(--mono); font-size: .86em; }
+  code { background: var(--panel); padding: 0 2px; border-radius: 2px; white-space: nowrap; }
+  a { color: var(--blue); text-decoration: none; }
+  b, strong { color: var(--ink); }
+  table { width: 100%; border-collapse: collapse; font-size: 7.7pt; line-height: 1.33; }
+  th { text-align: left; font-weight: 600; color: var(--muted); font-size: 6.9pt; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1.3px solid var(--ink); padding: 0 7px 2px 0; }
+  td { border-bottom: 1px solid var(--rule); padding: 2.2px 7px 2.2px 0; vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.svc { font-weight: 650; color: var(--ink); white-space: nowrap; }
+  .card { border: 1px solid var(--rule); border-radius: 7px; padding: 6px 9px; background: #fff; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .stat .k { font-size: 6.8pt; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; font-weight: 700; }
+  .stat > b { display: block; font-size: 15pt; line-height: 1.12; letter-spacing: -.015em; margin: 2px 0 2px; }
+  .stat span { color: var(--muted); font-size: 7.5pt; line-height: 1.35; display: block; }
+  .s-blue { border-top: 3px solid var(--blue); } .s-red { border-top: 3px solid var(--red); } .s-aws { border-top: 3px solid var(--aws); } .s-green { border-top: 3px solid var(--green); }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid var(--rule); margin-bottom: 8px; }
+  .kicker { font-size: 6.9pt; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--aws); }
+  .meta { text-align: right; font-size: 7.6pt; color: var(--muted); line-height: 1.55; white-space: nowrap; }
+  .lede { font-size: 9.3pt; line-height: 1.48; margin: 0 0 8px; color: var(--text); }
+  .eyebrow { font-size: 6.9pt; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--aws); margin: 0 0 1px; }
+  .title2 { font-size: 12.5pt; font-weight: 800; color: var(--ink); letter-spacing: -.01em; margin: 0 0 6px; }
+  .shot { display: block; width: 100%; border-radius: 6px; border: 1px solid var(--rule); }
+  .frame { overflow: hidden; border-radius: 6px; border: 1px solid var(--rule); }
+  .frame img { display: block; width: 100%; }
+  .cap { font-size: 7.4pt; color: var(--muted); margin-top: 3px; line-height: 1.36; }
+  ul.tight { margin: 1px 0 3px; padding-left: 13px; }
+  ul.tight li { margin: 0 0 2.5px; }
+  .who { display: flex; flex-wrap: wrap; gap: 3px; margin: 3px 0 2px; }
+  .who span { font-size: 7.1pt; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: #fff; color: var(--ink); border: 1px solid var(--rule); }
+  .feat { border: 1px solid var(--rule); border-radius: 8px; padding: 5px 8px; }
+  .feat b { font-size: 8.5pt; display: block; margin-bottom: 1px; }
+  .feat p { margin: 0; font-size: 7.5pt; color: var(--muted); line-height: 1.38; }
+  .tag { display: inline-block; font-size: 6.3pt; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 0 3px; border-radius: 3px; vertical-align: 1px; }
+  .t-m { color: var(--green); background: var(--green-soft); } .t-f { color: var(--blue); background: var(--blue-soft); } .t-s { color: var(--amber); background: var(--amber-soft); }
+  .steps { counter-reset: s; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 12px; }
+  .steps div { font-size: 7.5pt; color: var(--muted); line-height: 1.36; padding-left: 20px; position: relative; }
+  .steps div b { color: var(--ink); font-size: 8.1pt; }
+  .steps div::before { counter-increment: s; content: counter(s); position: absolute; left: 0; top: 0; width: 14px; height: 14px; border-radius: 50%; background: var(--aws); color: #fff; font-size: 7pt; font-weight: 700; display: grid; place-items: center; }
+  .callout { background: var(--aws-soft); border-radius: 7px; padding: 6px 10px; font-size: 7.6pt; }
+  .num { font-variant-numeric: tabular-nums; }
+  .cost td:nth-child(2), .cost td:nth-child(3) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .crit { font-weight: 800; color: var(--ink); white-space: nowrap; }
+  .links { display: grid; grid-template-columns: 1.42fr 1.36fr 0.84fr 0.78fr; gap: 6px; margin-top: 5px; }
+  .links div { background: var(--ink); border-radius: 7px; padding: 5px 9px; }
+  .links i { display: block; font-style: normal; font-size: 6.6pt; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: #f5a623; }
+  .links a { color: #fff; font-family: var(--mono); font-size: 6.6pt; word-break: break-all; }
+  .tour { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .tour div { background: var(--panel); border-radius: 7px; padding: 5px 8px; font-size: 7.4pt; color: var(--muted); line-height: 1.36; }
+  .tour b { display: block; color: var(--ink); font-size: 8pt; }
+  .pct { display: inline-block; font-size: 6.6pt; font-weight: 700; color: var(--aws); background: var(--aws-soft); border-radius: 3px; padding: 0 3px; margin-left: 3px; }
+</style>
+</head>
+<body>
+
+<!-- ============================== PAGE 1 ============================== -->
+<section class="page">
+  <div class="head">
+    <div>
+      <div class="kicker">Techfest IIT Bombay 2026–27 · Campus to Cloud Hackathon by AWS · Idea brief &amp; build summary</div>
+      <h1>Aura: the air on your street in Delhi, live on AWS</h1>
+    </div>
+    <div class="meta"><b>Live prototype</b> · AWS, ap-south-1 (Mumbai)<br><a href="https://github.com/VirusHacks/Aura">github.com/VirusHacks/Aura</a><br>Open data API · <span class="mono">/v1/air/live</span></div>
+  </div>
+
+  <p class="lede">Delhi's air is reported as <b>one city-wide number</b>, but it is not one number on the street. Aura reads Delhi's <b>government monitoring stations every 30 minutes on AWS</b>, maps them onto <b>17 neighbourhoods</b> on an interactive 3D map, shows the <b>last 24 hours and the forecast</b>, and warns an <b>Apple Watch</b> wearer before they walk into poor air. Every value says whether it is measured, modelled or forecast.</p>
+
+  <div class="grid4">
+    <div class="card stat s-blue"><div class="k">Coverage, live</div><b class="num">17 / 17</b><span>neighbourhoods measured from 67 CPCB / DPCC reference stations</span></div>
+    <div class="card stat s-red"><div class="k">Same city, same hour</div><b class="num">103 → 382</b><span>AQI across neighbourhoods, hidden behind a city mean of 251</span></div>
+    <div class="card stat s-aws"><div class="k">Pipeline on AWS</div><b class="num">every 30 min</b><span>scheduled Lambda, ~9 s a run, 0 failed runs, 4 sources healthy</span></div>
+    <div class="card stat s-green"><div class="k">Cost so far</div><b class="num">≈ $0</b><span>inside the AWS Free Tier, with a $10 monthly budget alarm</span></div>
+  </div>
+  <p class="small muted" style="margin:3px 0 0">All figures read from the live system on 29 Nov 2026 at 18:33 IST.</p>
+
+  <h2><span class="n">1</span> The problem, and who it is for</h2>
+  <div class="grid2" style="grid-template-columns:1.12fr 1fr">
+    <div>
+      <p>At 18:33 IST on 29 November, Kashmere Gate read <b>AQI 382 (Very Poor)</b> while India Gate, 6 km away, read <b>142 (Moderate)</b>. Old Delhi's neighbourhoods averaged <b>375</b>; East Delhi's averaged <b>189</b>. A single "Delhi AQI 251" tells nobody which of those they are about to walk into.</p>
+      <p>The people most exposed have the least information: they are outdoors for hours, cannot choose to stay in, and pick routes and timings on instinct. Most apps show the nearest station's number, with no history, no forecast and no route comparison.</p>
+      <p>Air pollution was linked to <b>1.67 million deaths in India</b> in 2019 (Lancet Planetary Health, 2021) and can cost a Delhi resident <b>around eight years of life</b> (AQLI).</p>
+      <p style="margin:0">It is seasonal and regional too: in the last 24 h NASA satellites recorded <b>77 fires</b> across Punjab, Haryana and Delhi NCR, <b>5 within 50 km</b> of the city.</p>
+    </div>
+    <div class="card" style="background:var(--panel);border:0">
+      <h3>Who it serves first</h3>
+      <div class="who"><span>Commuters &amp; last-mile walkers</span><span>Delivery &amp; gig workers</span><span>Street vendors</span><span>Cyclists</span><span>Students</span><span>Elderly people</span><span>People with asthma, COPD or heart disease</span></div>
+      <h3 style="margin-top:5px">What it changes for them</h3>
+      <ul class="tight small" style="margin-bottom:0">
+        <li><b>Where to avoid</b>, by neighbourhood, from real stations.</li>
+        <li><b>When to go</b>: the cleanest hour in the next 12 h.</li>
+        <li><b>Which way</b>: route options scored by exposure.</li>
+        <li><b>A tap on the wrist</b> before poor air, not after.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2><span class="n">2</span> What Aura does</h2>
+  <div style="display:grid;grid-template-columns:1.986fr 0.685fr;gap:7px;align-items:start">
+    <img class="shot" src="img/map-overview.jpg" alt="Aura live map of Delhi with AQI for 17 neighbourhoods">
+    <img class="shot" src="img/zone-panel.png" alt="Chandni Chowk detail: AQI 377 and pollutant mix">
+  </div>
+  <div class="cap"><b>Figure 1.</b> The live 3D map (unedited screenshot): AQI per neighbourhood in CPCB bands, 17/17 measured, the timeline and satellite fires. Right: one neighbourhood, with the AQI sub-indices of its station's gases (NO₂ points to vehicle exhaust).</div>
+
+  <div class="grid3" style="margin-top:6px">
+    <div class="feat"><b>Live neighbourhood map</b><p>Each neighbourhood from the stations within 6 km, labelled <span class="tag t-m">measured</span>, or <span class="tag t-f">modelled</span> where no station is near. Real hotspots show the measured signal behind them.</p></div>
+    <div class="feat"><b>Past 24 h, next 24 h</b><p>Drag through recorded readings and a forecast scaled to today's stations; see the cleanest time to travel. A marked <span class="tag t-s">what-if</span> mode explores weather scenarios.</p></div>
+    <div class="feat"><b>Apple Watch + iPhone</b><p>On a trip, the watch tracks your zone, warns <i>before</i> poor air on your route and compares a cleaner route. It pairs by a 6-character code: no password on the watch.</p></div>
+  </div>
+
+  <div class="links">
+    <div><i>Live prototype</i><a href="https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws/map">bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws/map</a></div>
+    <div><i>Open data API</i><a href="https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/live">orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/live</a></div>
+    <div><i>Code</i><a style="word-break:normal;white-space:nowrap" href="https://github.com/VirusHacks/Aura">github.com/VirusHacks/Aura</a></div>
+    <div><i>Demo video · 2:59</i><a style="word-break:normal">in the submission folder</a></div>
+  </div>
+
+  <div class="foot"><span>Aura · Campus to Cloud Hackathon by AWS · Techfest IIT Bombay 2026–27</span><span>1 / 4</span></div>
+</section>
+
+<!-- ============================== PAGE 2 ============================== -->
+<section class="page">
+  <div class="eyebrow">3 · System architecture</div>
+  <div class="title2">From a government station to your wrist</div>
+  <img class="shot" src="img/system-diagram.png" alt="Isometric system architecture: government stations and satellites feed Aura on AWS, which serves the 3D map and the Apple Watch">
+  <div class="cap"><b>Figure 2.</b> How Aura works. Numbers follow one reading; the AWS details are on the next page. Every value on screen says what it is: measured, modelled (no station nearby), forecast or what-if.</div>
+  <div class="steps" style="margin-top:6px;grid-template-columns:repeat(4,1fr)">
+    <div><b>Measure.</b> Government stations report PM2.5, PM10 and gases; OpenAQ adds units.</div>
+    <div><b>Add context.</b> NASA satellites flag fires; the CAMS model adds wind and a forecast.</div>
+    <div><b>Fuse and keep.</b> Every 30 min stations are mapped onto 17 neighbourhoods; history is kept.</div>
+    <div><b>Show.</b> The 3D map colours each neighbourhood and lists the stations behind it.</div>
+    <div><b>Track.</b> On a trip the watch sends its position; Aura finds the zone.</div>
+    <div><b>Warn.</b> Poor air ahead taps the wrist, with a route that cuts exposure.</div>
+    <div><b>Share.</b> A paired watch appears live on the signed-in map.</div>
+  </div>
+
+  <h2><span class="n">4</span> Data sources: real, free, attributed</h2>
+  <table>
+    <tr><th style="width:23%">Source</th><th style="width:32%">What we take</th><th style="width:26%">How Aura uses it</th><th style="white-space:nowrap">Calls / run · our cap</th></tr>
+    <tr><td class="svc">CPCB real-time AQI <span class="muted" style="font-weight:400">data.gov.in</span></td><td>59 Delhi stations: sub-indices for PM2.5, PM10, NO₂, SO₂, CO, O₃</td><td>Station readings, gas mix per zone</td><td class="num">1 · 20 / h</td></tr>
+    <tr><td class="svc">OpenAQ v3 <span class="muted" style="font-weight:400">CC BY 4.0</span></td><td>The same CPCB / DPCC monitors, in µg/m³</td><td>PM in units; merged with CPCB twins</td><td class="num">46 · 600 / h</td></tr>
+    <tr><td class="svc">CAMS via Open-Meteo</td><td>Air-quality model forecast; wind and temperature</td><td>Forecast; fallback where no station</td><td class="num">2 · 60 / h</td></tr>
+    <tr><td class="svc">NASA FIRMS <span class="muted" style="font-weight:400">VIIRS 375 m</span></td><td>Fire detections, last 24 h, Punjab–Haryana–NCR</td><td>Burning evidence with wind context</td><td class="num">2 · 30 / h</td></tr>
+  </table>
+  <div class="grid2" style="margin-top:5px;grid-template-columns:1.12fr 1fr">
+    <div>
+      <h3>From raw readings to a number you can trust</h3>
+      <ul class="tight small">
+        <li><b>Quality gates:</b> drop readings older than 3 h, outside Delhi, or with sensor-fault values; ignore retired duplicate sensors.</li>
+        <li><b>Fusion:</b> inverse-distance-squared mean of stations within 6 km; the app lists each station, its distance and weight.</li>
+        <li><b>Forecast:</b> the CAMS curve scaled to what stations measure now (ratio clamped 0.33–3).</li>
+        <li><b>Hotspots:</b> NO₂ / CO at traffic hubs, SO₂ / PM10 at industry, PM2.5 + fires at landfills.</li>
+      </ul>
+    </div>
+    <div class="card" style="background:var(--panel);border:0">
+      <h3>Our own rate limits, so keys never get banned</h3>
+      <p class="small" style="margin:0">Every outgoing call is first charged to per-minute, per-hour and per-day budgets in DynamoDB, set <b>below each provider's published limit</b>. A 429 pauses that provider for 30 min, a 401 / 403 for 6 h, and Aura carries on with the other sources. Today OpenAQ runs at <b>92 calls / h</b> against our cap of 600.</p>
+    </div>
+  </div>
+
+  <div class="foot"><span>Aura · Campus to Cloud Hackathon by AWS · Techfest IIT Bombay 2026–27</span><span>2 / 4</span></div>
+</section>
+
+<!-- ============================== PAGE 3 ============================== -->
+<section class="page">
+  <div class="eyebrow">5 · AWS architecture</div>
+  <div class="title2">Serverless on AWS, in Mumbai: 13 services, 3 CDK stacks</div>
+  <img class="shot" src="img/aws-diagram.png" alt="Isometric AWS architecture in ap-south-1: ingestion, data, API and identity, events and realtime, website and operations">
+  <div class="cap"><b>Figure 3.</b> Everything inside the orange line runs in <b>ap-south-1 (Mumbai)</b>, defined in AWS CDK and deployed through reviewed change sets: 12 Lambda functions, 24 API routes, 6 DynamoDB tables, 15 CloudWatch alarms. Mumbai, because CPCB's data service refused US regions in our tests, and it is closest to users.</div>
+  <div class="steps" style="margin-top:6px;grid-template-columns:repeat(4,1fr)">
+    <div><b>Pull.</b> EventBridge starts AirIngest every 30 min; keys from SSM; calls within budgets.</div>
+    <div><b>Store.</b> The snapshot goes to DynamoDB (latest + 7 days) and S3 (archive).</div>
+    <div><b>Read.</b> API Lambdas read one DynamoDB item; users never reach a provider.</div>
+    <div><b>Browse.</b> The Next.js site runs on Lambda (assets on S3) and calls the API.</div>
+    <div><b>Trip.</b> The watch calls the API with a Cognito token; Location supplies routes.</div>
+    <div><b>Emit.</b> Trip and alert events go through EventBridge into SQS, in small batches.</div>
+    <div><b>Sync.</b> AppSync Events moves the watch live on the signed-in dashboard.</div>
+    <div><b>Notify.</b> SNS pushes alerts to the watch through APNs.</div>
+  </div>
+
+  <h2><span class="n">6</span> AWS services and why we chose them</h2>
+  <table>
+    <tr><th style="width:20%">Service</th><th style="width:46%">What it does in Aura</th><th>Why this one</th></tr>
+    <tr><td class="svc">AWS Lambda</td><td>Ingestion, data API, trips, alerts, routes, events, the website</td><td>Pay per run; scales to zero</td></tr>
+    <tr><td class="svc">Amazon EventBridge</td><td>30-minute ingestion schedule; bus for trip, alert and route events</td><td>Managed cron and fan-out, no servers</td></tr>
+    <tr><td class="svc">Amazon DynamoDB</td><td>Live snapshot + 7-day history; trips, users; call budgets</td><td>Fast key reads; safe conditional writes</td></tr>
+    <tr><td class="svc">Amazon S3</td><td>Snapshot archive (30-day lifecycle); website assets</td><td>Cheap, durable audit trail; offloads Lambda</td></tr>
+    <tr><td class="svc">Amazon API Gateway</td><td>Open data routes; JWT-protected trip routes</td><td>Built-in JWT authorizer, CORS, throttling</td></tr>
+    <tr><td class="svc">Amazon Cognito</td><td>Dashboard sign-in; the watch signs in by pairing code</td><td>Real identities; no password typed on a watch</td></tr>
+    <tr><td class="svc">Amazon Location Service</td><td>Real road routes, scored by Aura for exposure</td><td>Road routing without a third-party maps key</td></tr>
+    <tr><td class="svc">Amazon SQS</td><td>Batches events, 2 at a time; retries; dead-letter queues</td><td>Event bursts can never starve the API</td></tr>
+    <tr><td class="svc">AWS AppSync Events</td><td>Streams watch position and alerts to the signed-in dashboard</td><td>Managed WebSockets, per-user channels</td></tr>
+    <tr><td class="svc">Amazon SNS</td><td>Alarm emails; push to the watch through APNs</td><td>One service for operators and users</td></tr>
+    <tr><td class="svc">SSM Parameter Store</td><td>OpenAQ, data.gov.in, FIRMS keys, encrypted</td><td>No keys in code, templates or the web bundle</td></tr>
+    <tr><td class="svc">CloudWatch + X-Ray</td><td>Logs, traces, dashboard, 15 alarms incl. <b>LiveDataStale</b></td><td>We know the data stopped before users do</td></tr>
+    <tr><td class="svc">AWS CDK</td><td>All of it as code: 3 stacks, reviewed change sets</td><td>Repeatable: a new region is one deploy</td></tr>
+  </table>
+
+  <div class="foot"><span>Aura · Campus to Cloud Hackathon by AWS · Techfest IIT Bombay 2026–27</span><span>3 / 4</span></div>
+</section>
+
+<!-- ============================== PAGE 4 ============================== -->
+<section class="page">
+  <h2 style="margin-top:0"><span class="n">7</span> Scale and feasibility</h2>
+  <div class="grid2" style="grid-template-columns:1.05fr 1fr">
+    <div>
+      <table class="cost">
+        <tr><th>Per city, per month</th><th>Usage</th><th>Free Tier</th></tr>
+        <tr><td>Ingestion Lambda: 1,440 runs × 9 s × 256 MB</td><td>3,240 GB-s</td><td>400,000 GB-s</td></tr>
+        <tr><td>Snapshots archived to S3, ≈ 51 KB each</td><td>≈ 74 MB</td><td>5 GB</td></tr>
+        <tr><td>Data-provider calls, 51 per run</td><td>≈ 73,000</td><td>free APIs</td></tr>
+        <tr><td>Each read: 1 Lambda + 1 DynamoDB GetItem</td><td>per view</td><td>1 M requests</td></tr>
+      </table>
+      <p class="small muted" style="margin:3px 0 0">Ingestion cost is fixed per city, whatever the number of users; readers only touch DynamoDB. With CloudFront caching the 30-minute snapshot, most reads would not reach Lambda at all.</p>
+    </div>
+    <div>
+      <h3>Taking it to another city</h3>
+      <ul class="tight small" style="margin-bottom:0">
+        <li><b>Data:</b> CPCB's feed and OpenAQ already cover stations in cities across India. A city is a config entry: bounds and neighbourhood coordinates (<code>lib/live-data/city.ts</code>).</li>
+        <li><b>Unchanged:</b> the API, watch alerts, route scoring and alarms are city-agnostic.</li>
+        <li><b>Needs work:</b> the 3D scene is a hand-built schematic of Delhi.</li>
+        <li><b>Bottleneck:</b> OpenAQ calls grow with stations, so many cities means one schedule per city, each with its own budget.</li>
+      </ul>
+    </div>
+  </div>
+
+
+  <h2><span class="n">8</span> On the wrist: how warnings behave</h2>
+  <div class="grid3">
+    <div class="feat"><b>Looks ahead</b><p>Checks the next zone on the planned route, so the tap comes before the poor air, not in it.</p></div>
+    <div class="feat"><b>Never nags</b><p>One alert per zone and category per trip; a cooldown, broken only if the air gets worse.</p></div>
+    <div class="feat"><b>Cleaner route, honestly</b><p>Amazon Location road routes, scored by AQI-minutes; offered only if one cuts exposure by 10 % or more.</p></div>
+    <div class="feat"><b>Sensitive mode</b><p>Warns one AQI band earlier for people with asthma, heart disease, the elderly and children.</p></div>
+    <div class="feat"><b>Honest status</b><p>LIVE becomes CACHED after 10 min and stale after 30; stale data never triggers an alert.</p></div>
+    <div class="feat"><b>Works offline</b><p>Actions queue on the watch and go through the iPhone; idempotency keys make retries safe.</p></div>
+  </div>
+
+  <h2><span class="n">9</span> Engineering, verified</h2>
+  <div class="grid2" style="grid-template-columns:1.25fr 1fr">
+    <ul class="tight small" style="margin:0">
+      <li><b>247 automated tests:</b> 64 web, 76 backend, 18 watch backend, 89 Swift; CI on every pull request.</li>
+      <li><b>End to end on production:</b> the watch client pairs, starts a trip, gets readings and an alert, reroutes and ends the trip on the live API in 7.9 s.</li>
+      <li><b>Reliability:</b> idempotency keys on every write; the watch queues actions offline and hands them to the iPhone; dead-letter queues; provider cooldowns.</li>
+      <li><b>Security:</b> per-function IAM roles, encrypted keys in SSM, JWT on user routes, no secrets in the repository.</li>
+    </ul>
+    <div style="display:grid;grid-template-columns:47% 1fr;gap:7px;align-items:start">
+      <img class="shot" src="img/phone-status.png" alt="iPhone companion connected to the production API with live CPCB / DPCC data">
+      <div class="cap" style="margin:0"><b>Figure 4.</b> The iPhone companion on a fresh install connects to the production API in Mumbai by default and reports <b>live CPCB / DPCC data</b>. The watch pairs to the same Cognito account.</div>
+    </div>
+  </div>
+
+
+  <h2><span class="n">10</span> The demo video, and how Aura meets the judging criteria</h2>
+  <div style="margin:1px 0 4px"><svg viewBox="0 0 680 57" width="100%" role="img" aria-label="Map of the 2:59 demo video"><text x="0.0" y="9" text-anchor="start" font-size="7.2" fill="#8b919c" font-family="SF Mono, Menlo, monospace">0:00</text><text x="178.0" y="9" text-anchor="middle" font-size="7.2" fill="#8b919c" font-family="SF Mono, Menlo, monospace">0:47</text><text x="306.7" y="9" text-anchor="middle" font-size="7.2" fill="#8b919c" font-family="SF Mono, Menlo, monospace">1:21</text><text x="488.4" y="9" text-anchor="middle" font-size="7.2" fill="#8b919c" font-family="SF Mono, Menlo, monospace">2:09</text><text x="680.0" y="9" text-anchor="end" font-size="7.2" fill="#8b919c" font-family="SF Mono, Menlo, monospace">2:59</text><rect x="1.0" y="14" width="149.4" height="17" rx="3" fill="#e9ebef"/><text x="6.0" y="26.5" font-size="8.2" font-weight="700" fill="#3b3a52">The problem</text><rect x="152.4" y="14" width="24.5" height="17" rx="3" fill="#c9c4ef"/><rect x="179.0" y="14" width="126.7" height="17" rx="3" fill="#1f6feb"/><text x="184.0" y="26.5" font-size="8.2" font-weight="700" fill="#fff">Live map</text><rect x="307.7" y="14" width="179.7" height="17" rx="3" fill="#6d5ef5"/><text x="312.7" y="26.5" font-size="8.2" font-weight="700" fill="#fff">A real watch trip</text><rect x="489.4" y="14" width="141.9" height="17" rx="3" fill="#e57f00"/><text x="494.4" y="26.5" font-size="8.2" font-weight="700" fill="#fff">How it runs on AWS</text><rect x="633.3" y="14" width="45.7" height="17" rx="3" fill="#e9ebef"/><text x="638.3" y="26.5" font-size="8.2" font-weight="700" fill="#3b3a52">Impact</text><line x1="68.2" y1="31" x2="68.2" y2="36" stroke="#8b919c"/><text x="68.2" y="44" text-anchor="middle" font-size="7.2" fill="#5a6170">PM2.5 ≈ 10× WHO</text><line x1="208.2" y1="31" x2="208.2" y2="46" stroke="#8b919c"/><text x="208.2" y="54" text-anchor="middle" font-size="7.2" fill="#5a6170">Chandni Chowk</text><line x1="234.7" y1="31" x2="234.7" y2="36" stroke="#8b919c"/><text x="234.7" y="44" text-anchor="middle" font-size="7.2" fill="#5a6170">cleanest time</text><line x1="325.6" y1="31" x2="325.6" y2="46" stroke="#8b919c"/><text x="325.6" y="54" text-anchor="middle" font-size="7.2" fill="#5a6170">pair by code</text><line x1="382.4" y1="31" x2="382.4" y2="36" stroke="#8b919c"/><text x="382.4" y="44" text-anchor="middle" font-size="7.2" fill="#5a6170">trip on GPS</text><line x1="427.8" y1="31" x2="427.8" y2="46" stroke="#8b919c"/><text x="427.8" y="54" text-anchor="middle" font-size="7.2" fill="#5a6170">warning ahead</text><line x1="480.8" y1="31" x2="480.8" y2="36" stroke="#8b919c"/><text x="480.8" y="44" text-anchor="middle" font-size="7.2" fill="#5a6170">21% less exposure</text><line x1="552.8" y1="31" x2="552.8" y2="46" stroke="#8b919c"/><text x="552.8" y="54" text-anchor="middle" font-size="7.2" fill="#5a6170">AWS pipeline</text><line x1="662.6" y1="31" x2="662.6" y2="36" stroke="#8b919c"/><text x="662.6" y="44" text-anchor="middle" font-size="7.2" fill="#5a6170">close</text></svg></div>
+  <table>
+    <tr><th style="width:21%">Criterion</th><th style="width:15%">In the video</th><th>Evidence</th></tr>
+    <tr><td class="crit">Bharat impact <span class="pct">30%</span></td><td class="num">0:00–0:40 · 2:47</td><td>Delhi commuters, students, delivery partners; India's own CPCB stations and AQI bands; neighbourhood by neighbourhood</td></tr>
+    <tr><td class="crit">Working AWS build <span class="pct">25%</span></td><td class="num">2:09–2:47</td><td>Live in ap-south-1: 13 services in 3 CDK stacks, a 30-minute pipeline with 0 failed runs, 15 alarms, ≈ $0 bill</td></tr>
+    <tr><td class="crit">Innovation <span class="pct">25%</span></td><td class="num">0:59 · 1:06 · 1:45</td><td>Cleanest time to leave; forecast tuned to live stations; satellite fires; road routes scored by the air along them</td></tr>
+    <tr><td class="crit">Demo &amp; storytelling <span class="pct">20%</span></td><td class="num">1:31–2:04</td><td>A real trip on the watch's own GPS, Lodhi Garden → Mayur Vihar: warning, a 21 % cleaner route, mirrored live on the website</td></tr>
+  </table>
+
+  <h2><span class="n">11</span> Limits we state openly · next steps</h2>
+  <div class="grid2">
+    <ul class="tight small" style="margin:0">
+      <li>CPCB's live feed is published before quality control; we drop faulty readings but cannot correct sensor bias.</li>
+      <li>Forecasts are the CAMS model scaled to current readings. The 3D city is schematic; haze and plumes are visual cues, not a dispersion model.</li>
+    </ul>
+    <ul class="tight small" style="margin:0">
+      <li>Watch push notifications need a paid Apple developer account; in-app alerts work today.</li>
+      <li><b>Next:</b> Mumbai and more cities, routes that detour through cleaner zones, Hindi and regional-language alerts, CloudFront at the edge.</li>
+    </ul>
+  </div>
+
+
+  <h2><span class="n">12</span> Try it in five minutes</h2>
+  <div class="tour">
+    <div><b>1 · Open the map</b>The bar at the bottom shows how many neighbourhoods are measured, by how many stations.</div>
+    <div><b>2 · Click a zone</b>AQI, contributing stations with distances, gas readings, cleanest time to travel.</div>
+    <div><b>3 · Drag the timeline</b>Grey is recorded history; the accent colour is the forecast.</div>
+    <div><b>4 · Open Sources</b>Each hotspot shows the measured signal behind it.</div>
+    <div><b>5 · Check the API</b><span class="mono">/v1/air/live</span> returns the same data, with every station and source.</div>
+  </div>
+
+  <div class="foot"><span>Data: CPCB / data.gov.in · OpenAQ (CC BY 4.0) · CAMS via Open-Meteo (CC BY 4.0) · NASA FIRMS · Code: github.com/VirusHacks/Aura</span><span>4 / 4</span></div>
+</section>
+
+</body>
+</html>

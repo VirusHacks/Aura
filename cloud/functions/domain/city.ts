@@ -11,6 +11,7 @@ import { PRESET_BY_ID, TIME_STEPS, computeZoneReading, scenarioConditions } from
 import { parseZoneDataset } from "../../../lib/zone-schema";
 import type { AirQualityZone, GeoPoint, Scenario, ScenarioWithLabel, ZoneReadingV1 } from "../../../types/api";
 import type { ScenarioPresetId, ZoneBaseline, ZoneDataset } from "../../../types/air-quality";
+import type { LiveSnapshot, LiveZoneValue } from "../../../types/live";
 
 export type CityZone = ZoneBaseline & { geo?: GeoPoint };
 
@@ -19,6 +20,29 @@ export interface City {
   links: readonly (readonly [string, string])[];
   projection: CityProjection | null;
   byId: Map<string, CityZone>;
+  /**
+   * Latest fresh live snapshot (measured / modelled zone values from the
+   * ingestion pipeline), or null to use the scenario model. When present, every
+   * reading — trip evaluation, alerts, route scoring, public reads — uses it.
+   */
+  live: LiveCity | null;
+}
+
+export interface LiveCity {
+  snapshot: LiveSnapshot;
+  byZone: Map<string, LiveZoneValue>;
+}
+
+/** Live values older than this are not used for decisions; the scenario model takes over. */
+export const LIVE_MAX_AGE_MS = 2 * 3600_000;
+
+export function liveCity(snapshot: LiveSnapshot | null, now: Date): LiveCity | null {
+  if (!snapshot || now.getTime() - Date.parse(snapshot.generatedAt) > LIVE_MAX_AGE_MS) return null;
+  return { snapshot, byZone: new Map(snapshot.zones.map((z) => [z.zoneId, z])) };
+}
+
+export function withLive(city: City, live: LiveCity | null): City {
+  return live === city.live ? city : { ...city, live };
 }
 
 export function buildCity(dataset: ZoneDataset): City {
@@ -29,6 +53,7 @@ export function buildCity(dataset: ZoneDataset): City {
     links: ZONE_LINKS,
     projection: makeProjection(geoZones),
     byId: new Map(zones.map((z) => [z.id, z])),
+    live: null,
   };
 }
 
@@ -68,6 +93,13 @@ export function scenarioLabel(s: Scenario): string {
   return `${PRESET_BY_ID[s.preset].label} · ${TIME_STEPS[s.timeIndex].label}`;
 }
 
+/** What produced the readings: the live pipeline (with its time) or the named scenario. */
+export function readingsLabel(city: City, s: Scenario): string {
+  if (!city.live) return scenarioLabel(s);
+  const t = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date(city.live.snapshot.generatedAt));
+  return `Live air quality · ${t} IST`;
+}
+
 export function withLabel(s: Scenario): ScenarioWithLabel {
   return { ...s, label: scenarioLabel(s) };
 }
@@ -83,9 +115,28 @@ export function scenarioForClock(preset: ScenarioPresetId, date: Date): Scenario
 
 // ---------------------------------------------------------------- Readings
 
-/** A zone's scenario reading in the shape the watch decodes. */
-export function zoneReading(zone: ZoneBaseline, scenario: Scenario, provenance: ZoneDataset["provenance"]): ZoneReadingV1 {
+/** A zone's reading in the shape the watch decodes: live when available, else the scenario model. */
+export function zoneReading(zone: ZoneBaseline, scenario: Scenario, provenance: ZoneDataset["provenance"], live?: LiveCity | null): ZoneReadingV1 {
   const r = computeZoneReading(zone, scenario.timeIndex, scenario.preset, provenance);
+  const v = live?.byZone.get(zone.id);
+  if (v) {
+    const w = live!.snapshot.weather;
+    return {
+      zoneId: r.id,
+      zoneName: r.name,
+      region: r.region,
+      aqi: v.aqi,
+      category: getAqiCategory(v.aqi),
+      pm25: Math.round(v.pm25),
+      pm10: Math.round(v.pm10),
+      dominant: v.dominant,
+      temperature: w ? Math.round(w.temperature) : r.temperature,
+      windSpeed: w ? w.windSpeed : r.windSpeed,
+      scenarioTime: v.observedAt,
+      provenance: "verified",
+      simulated: false,
+    };
+  }
   return {
     zoneId: r.id,
     zoneName: r.name,
@@ -104,15 +155,38 @@ export function zoneReading(zone: ZoneBaseline, scenario: Scenario, provenance: 
 }
 
 export function readingsByZone(city: City, scenario: Scenario): Map<string, ZoneReadingV1> {
-  return new Map(city.dataset.zones.map((z) => [z.id, zoneReading(z, scenario, city.dataset.provenance)]));
+  return new Map(city.dataset.zones.map((z) => [z.id, zoneReading(z, scenario, city.dataset.provenance, city.live)]));
 }
 
 /**
  * Spec `AirQualityZone`. Every reading derived through the scenario model is
  * DEMO data — even on a verified baseline — and is labelled as such.
  */
-export function airQualityZone(zone: CityZone, scenario: Scenario, provenance: ZoneDataset["provenance"], observedAt: string): AirQualityZone {
+export function airQualityZone(zone: CityZone, scenario: Scenario, provenance: ZoneDataset["provenance"], observedAt: string, live?: LiveCity | null): AirQualityZone {
   const r = computeZoneReading(zone, scenario.timeIndex, scenario.preset, provenance);
+  const v = live?.byZone.get(zone.id);
+  if (v) {
+    const w = live!.snapshot.weather;
+    return {
+      zoneId: zone.id,
+      zoneName: zone.name,
+      region: zone.region,
+      aqi: v.aqi,
+      aqiCategory: getAqiCategory(v.aqi),
+      pm25: Math.round(v.pm25),
+      pm10: Math.round(v.pm10),
+      latitude: zone.geo?.lat ?? null,
+      longitude: zone.geo?.lon ?? null,
+      world: { x: zone.position[0], z: zone.position[1] },
+      radius: zone.radius,
+      windSpeed: w?.windSpeed ?? r.windSpeed,
+      windDirection: w?.windFrom ?? scenarioConditions(scenario.timeIndex, scenario.preset).windFrom,
+      observedAt: v.observedAt,
+      source: "LIVE",
+      provenance: "verified",
+      isDemo: false,
+    };
+  }
   return {
     zoneId: zone.id,
     zoneName: zone.name,

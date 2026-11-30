@@ -2,7 +2,7 @@
 
 import { Activity, AlertTriangle, Droplets } from "lucide-react";
 import { getAqiBand } from "@/lib/aqi";
-import { useSimStore } from "@/store/simulation-store";
+import { useIsLive, useSimStore } from "@/store/simulation-store";
 import { AqiBadge } from "../ui/Aqi";
 import { selectZone } from "./actions";
 
@@ -31,6 +31,7 @@ function Card({
 
 export function KpiCards() {
   const summary = useSimStore((s) => s.summary);
+  const isLive = useIsLive();
   const readings = useSimStore((s) => s.readings);
   const sorted = [...readings].sort((a, b) => a.aqi - b.aqi);
   return (
@@ -66,7 +67,7 @@ export function KpiCards() {
         <span className="text-[28px] font-semibold leading-none tracking-tight">{summary.highCount}</span>
         <span className="pb-0.5 text-[13px] text-[var(--muted)]">/ {summary.zoneCount}</span>
       </Card>
-      <Card icon={Droplets} label="City-wide avg PM2.5" detail={<>Arithmetic mean of zone PM2.5 · simulated scenario</>}>
+      <Card icon={Droplets} label="City-wide avg PM2.5" detail={<>Arithmetic mean of zone PM2.5 · {isLive ? "CPCB / DPCC stations" : "what-if simulation"}</>}>
         <span className="text-[28px] font-semibold leading-none tracking-tight">{summary.avgPm25}</span>
         <span className="pb-0.5 text-[12px] text-[var(--muted)]">µg/m³</span>
       </Card>

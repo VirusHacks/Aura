@@ -8,6 +8,7 @@ import { App, CliCredentialsStackSynthesizer, Tags } from "aws-cdk-lib";
 import { AppStack } from "../lib/app-stack";
 import { stageConfig } from "../lib/config";
 import { DataStack } from "../lib/data-stack";
+import { WebStack, webBundleExists } from "../lib/web-stack";
 
 const app = new App();
 const config = stageConfig(app);
@@ -29,6 +30,20 @@ const appStack = new AppStack(app, `Aeroscope-${config.stage}-App`, {
   data,
 });
 appStack.addStackDependency(data);
+
+// The website stack needs the packaged Next.js bundle (scripts/deploy.sh builds it first).
+if (webBundleExists()) {
+  const web = new WebStack(app, `Aeroscope-${config.stage}-Web`, {
+    env,
+    synthesizer: synthesizer(),
+    description: "AEROSCOPE website: Next.js on Lambda behind CloudFront.",
+    config,
+    apiUrl: appStack.apiUrl,
+  });
+  web.addStackDependency(appStack);
+} else {
+  console.warn("Web bundle not built (infra/web/.build/app): skipping the Web stack. Run ../infra/web/build.sh to include it.");
+}
 
 Tags.of(app).add("Project", "AEROSCOPE");
 Tags.of(app).add("Environment", config.stage);

@@ -4,9 +4,12 @@ import { useMemo } from "react";
 import { JOURNEY, rerouteSaving } from "@/lib/landing-data";
 import { useAirData } from "./AirData";
 
-/** The watch demo journey resolved against the current readings. */
+/**
+ * The scripted watch journey (Lodhi Garden → Red Fort) replayed on fixed
+ * sample readings, so the walkthrough always tells the same story.
+ */
 export function useJourney() {
-  const { readings } = useAirData();
+  const { journeyReadings: readings } = useAirData();
   return useMemo(() => {
     const byId = new Map(readings.map((r) => [r.id, r]));
     const zone = (id: string) => {

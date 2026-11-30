@@ -11,15 +11,21 @@ import type {
   HealthResponse,
   PairingStartResponse,
   PairingStatusResponse,
+  Scenario,
 } from "../../../types/api";
-import { airQualityZone, withLabel, zoneReading } from "../domain/city";
+import { type City, airQualityZone, readingsLabel, withLabel, zoneReading } from "../domain/city";
 import { resolveLocation } from "../domain/evaluate";
 import { PAIRING_TTL_SECONDS, hashSecret, newCode, newSecret, secretMatches } from "../domain/pairing";
-import { badRequest, notFound } from "../shared/errors";
+import { HttpError, badRequest, notFound } from "../shared/errors";
 import { metric } from "../shared/log";
 import * as v from "../shared/validation";
 import { type AppContext, activeScenario, loadCity, need } from "./context";
 import { type ApiRequest, type Route, ok } from "./http";
+
+/** The active scenario, labelled with what actually produced the readings (the live pipeline when fresh). */
+function labelled(city: City, scenario: Scenario) {
+  return { ...withLabel(scenario), label: readingsLabel(city, scenario) };
+}
 
 async function health(_req: ApiRequest, ctx: AppContext) {
   const now = ctx.clock();
@@ -28,8 +34,8 @@ async function health(_req: ApiRequest, ctx: AppContext) {
     status: "ok",
     version: ctx.config.version,
     stage: ctx.config.stage,
-    provenance: city.dataset.provenance,
-    scenario: withLabel(await activeScenario(ctx, now)),
+    provenance: city.live ? "verified" : city.dataset.provenance,
+    scenario: labelled(city, await activeScenario(ctx, now)),
     push: Boolean(ctx.config.push.sandboxArn || ctx.config.push.productionArn),
     realtime: Boolean(ctx.config.realtime),
     routing: ctx.config.routing,
@@ -58,7 +64,7 @@ async function city(_req: ApiRequest, ctx: AppContext) {
   const c = await loadCity(ctx);
   return ok({
     dataset: { ...c.dataset, links: ZONE_LINKS },
-    scenario: withLabel(await activeScenario(ctx, now)),
+    scenario: labelled(c, await activeScenario(ctx, now)),
     generatedAt: now.toISOString(),
   });
 }
@@ -68,9 +74,9 @@ async function zones(_req: ApiRequest, ctx: AppContext) {
   const c = await loadCity(ctx);
   const scenario = await activeScenario(ctx, now);
   const body: AirQualityZonesResponse = {
-    zones: c.dataset.zones.map((z) => airQualityZone(z, scenario, c.dataset.provenance, now.toISOString())),
-    scenario: withLabel(scenario),
-    sourceLabel: c.dataset.sourceLabel,
+    zones: c.dataset.zones.map((z) => airQualityZone(z, scenario, c.dataset.provenance, now.toISOString(), c.live)),
+    scenario: labelled(c, scenario),
+    sourceLabel: c.live ? "CPCB / DPCC monitoring stations (live), CAMS model where no station is near" : c.dataset.sourceLabel,
     generatedAt: now.toISOString(),
   };
   return ok(body);
@@ -81,7 +87,7 @@ async function zone(req: ApiRequest, ctx: AppContext) {
   const c = await loadCity(ctx);
   const z = c.byId.get(v.id(req.params.zoneId, "zoneId")) ?? notFound("Unknown zone");
   const scenario = await activeScenario(ctx, now);
-  return ok({ zone: airQualityZone(z, scenario, c.dataset.provenance, now.toISOString()), scenario: withLabel(scenario) });
+  return ok({ zone: airQualityZone(z, scenario, c.dataset.provenance, now.toISOString(), c.live), scenario: labelled(c, scenario) });
 }
 
 /** Reading at a GPS fix (`lat`,`lon`) or zone (`zoneId`). Spec "nearby" maps here. */
@@ -96,12 +102,26 @@ async function current(req: ApiRequest, ctx: AppContext) {
   const match = resolveLocation(c, { geo: hasGeo ? { lat, lon } : null, zoneId, simulated: !hasGeo });
   const scenario = await activeScenario(ctx, now);
   const body: CurrentReadingResponse = {
-    reading: zoneReading(c.byId.get(match.zoneId)!, scenario, c.dataset.provenance),
+    reading: zoneReading(c.byId.get(match.zoneId)!, scenario, c.dataset.provenance, c.live),
     match,
-    scenario: withLabel(scenario),
+    scenario: labelled(c, scenario),
     generatedAt: now.toISOString(),
   };
   return ok(body);
+}
+
+/** Latest snapshot from the ingestion pipeline: what the dashboard renders in Live mode. */
+async function airLive(_req: ApiRequest, ctx: AppContext) {
+  const snapshot = await need(ctx.air, "air").latest();
+  if (!snapshot) throw new HttpError(503, "No live snapshot yet: the ingestion schedule has not run");
+  return ok(snapshot);
+}
+
+/** Compact recorded history (default 24 h, max 7 days) for the dashboard timeline. */
+async function airHistory(req: ApiRequest, ctx: AppContext) {
+  const hours = Math.min(168, Math.max(1, Number(req.query.hours) || 24));
+  const since = new Date(ctx.clock().getTime() - hours * 3600_000).toISOString();
+  return ok({ points: await need(ctx.air, "air").history(since), hours });
 }
 
 async function scenario(_req: ApiRequest, ctx: AppContext) {
@@ -156,6 +176,8 @@ export const publicRoutes: Route[] = [
   { method: "GET", path: "/v1/air-quality/zones/{zoneId}", auth: false, handler: zone },
   { method: "GET", path: "/v1/air-quality/current", auth: false, handler: current },
   { method: "GET", path: "/v1/scenario", auth: false, handler: scenario },
+  { method: "GET", path: "/v1/air/live", auth: false, handler: airLive },
+  { method: "GET", path: "/v1/air/history", auth: false, handler: airHistory },
   { method: "POST", path: "/v1/pairing", auth: false, handler: startPairing },
   { method: "GET", path: "/v1/pairing/{pairingId}", auth: false, handler: pairingStatus },
 ];

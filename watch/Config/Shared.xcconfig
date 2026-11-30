@@ -1,4 +1,4 @@
-// Shared build settings for the AEROSCOPE Apple apps.
+// Shared build settings for the Aura Apple apps.
 // Override any of these in Config/Local.xcconfig (git-ignored) — e.g. your
 // team ID and bundle prefix — without touching the project file.
 
@@ -8,9 +8,9 @@ DEVELOPMENT_TEAM =
 // Change this to a prefix you own before running on a device.
 AEROSCOPE_BUNDLE_PREFIX = com.aeroscope
 
-// Optional default backend URL baked into both apps (the iPhone app can change it at runtime).
-// Example: https:/$()/abc123.execute-api.ap-south-1.amazonaws.com/prod
+// Default backend baked into both apps: Aura's production API on AWS (ap-south-1).
+// The iPhone app can change it at runtime; override in Local.xcconfig for the local dev server.
 // (`/$()/` stops xcconfig treating `//` as a comment.)
-AEROSCOPE_API_BASE_URL =
+AEROSCOPE_API_BASE_URL = https:/$()/orhskhz6q9.execute-api.ap-south-1.amazonaws.com
 
 #include? "Local.xcconfig"

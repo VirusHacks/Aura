@@ -4,8 +4,10 @@
  */
 import type { AlertPreferences, PollutionAlert, Scenario } from "../../../types/api";
 import type { ZoneDataset } from "../../../types/air-quality";
+import { toHistoryPoint, type LiveSnapshot } from "../../../types/live";
 import type { TripRecord } from "../domain/trips";
 import type {
+  AirRepo,
   AlertsRepo,
   CityRepo,
   DeliveryOutcome,
@@ -191,5 +193,20 @@ export class MemoryCityRepo implements CityRepo {
   }
   async latestScenario() {
     return this.scenario;
+  }
+}
+
+export class MemoryAirRepo implements AirRepo {
+  readonly stored: LiveSnapshot[] = [];
+  constructor(private current: LiveSnapshot | null = null) {}
+  async latest() {
+    return this.current;
+  }
+  async put(snapshot: LiveSnapshot) {
+    this.current = snapshot;
+    this.stored.push(snapshot);
+  }
+  async history(sinceIso: string) {
+    return this.stored.filter((s) => s.generatedAt >= sinceIso).map(toHistoryPoint);
   }
 }

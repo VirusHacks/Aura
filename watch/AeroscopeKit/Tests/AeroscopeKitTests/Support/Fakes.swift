@@ -109,6 +109,7 @@ actor FakeLiveBackend: AeroscopeBackend {
         return try await engine.compareRoutes(request)
     }
     func tripStatus(tripId: String) async throws -> TripStatusResponse { try check(); return try await engine.tripStatus(tripId: tripId) }
+    func activeTrip() async throws -> TripStatusResponse? { try check(); return try await engine.activeTrip() }
     func recentAlerts(limit: Int) async throws -> [PollutionAlert] { try check(); return try await engine.recentAlerts(limit: limit) }
     func registerDevice(_ registration: DeviceRegistration) async throws { try check() }
 }

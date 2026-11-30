@@ -7,8 +7,8 @@ import { createRng } from "@/lib/rng";
 import { worldUniforms } from "@/lib/world-uniforms";
 
 /**
- * Illustrative wind streams: chevrons advected across the city along the
- * scenario wind vector. Movement is a visual cue, not a flow simulation.
+ * Wind streams: chevrons advected across the city along the current wind
+ * vector (Open-Meteo in live mode). Movement is a visual cue, not a flow simulation.
  */
 export function WindFlow({ visible, count }: { visible: boolean; count: number }) {
   const geometry = useMemo(() => {

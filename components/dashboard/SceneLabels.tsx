@@ -55,7 +55,7 @@ const ZoneLabel = memo(function ZoneLabel({
                 </>
               )}
             </span>
-            {level === "near" && <span className="aq-label__region">{REGION_LABEL[zone.region]} · simulated</span>}
+            {level === "near" && <span className="aq-label__region">{REGION_LABEL[zone.region]} · {zone.live ? zone.live.kind : "simulated"}</span>}
           </span>
         )}
       </button>

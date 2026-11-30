@@ -8,7 +8,7 @@ import { ROUTES } from "@/lib/routes";
 const VeilContext = createContext<((e: MouseEvent<HTMLAnchorElement>) => void) | null>(null);
 
 /**
- * Page transition into the simulation: a veil in the simulation's loading
+ * Page transition into the live map: a veil in the map's loading
  * colour fades over the landing page, then the route changes underneath it.
  */
 export function SimulationTransition({ children }: { children: ReactNode }) {
@@ -19,7 +19,7 @@ export function SimulationTransition({ children }: { children: ReactNode }) {
   useEffect(() => {
     const el = veil.current;
     if (el) el.style.opacity = "0";
-    router.prefetch(ROUTES.simulation);
+    router.prefetch(ROUTES.map);
   }, [router]);
 
   const enter = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -32,7 +32,7 @@ export function SimulationTransition({ children }: { children: ReactNode }) {
     fade.onfinish = () => {
       el.style.opacity = "1";
       fade.cancel();
-      router.push(ROUTES.simulation);
+      router.push(ROUTES.map);
     };
   };
 
@@ -44,13 +44,13 @@ export function SimulationTransition({ children }: { children: ReactNode }) {
   );
 }
 
-/** A link to the full-screen simulation that plays the hand-off transition. */
+/** A link to the full-screen live map that plays the hand-off transition. */
 export function SimulationLink({ onClick, ...props }: Omit<ComponentProps<typeof Link>, "href">) {
   const enter = use(VeilContext);
   return (
     <Link
       {...props}
-      href={ROUTES.simulation}
+      href={ROUTES.map}
       onClick={(e) => {
         onClick?.(e);
         enter?.(e);

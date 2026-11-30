@@ -343,7 +343,7 @@ public final class AeroscopeModel {
     private func handleReadingError(_ error: BackendError, fix: LocationFix?) {
         switch error {
         case .outsideCoverage(let message):
-            issue = .outsideCoverage(message.isEmpty ? "AEROSCOPE covers Delhi. Try Demo mode elsewhere." : message)
+            issue = .outsideCoverage(message.isEmpty ? "Aura covers Delhi. Try Demo mode elsewhere." : message)
         case .notConfigured:
             issue = .backendNotConfigured
         case _ where error.isRetryable:

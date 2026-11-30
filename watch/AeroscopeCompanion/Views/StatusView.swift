@@ -11,7 +11,6 @@ struct StatusView: View {
         List {
             Section("Backend") {
                 LabeledContent("Server", value: model.backendSettings.hostLabel ?? "Not connected")
-                LabeledContent("API key", value: model.hasApiKey ? "Stored in Keychain" : "None")
                 connectionRow
                 Button(model.backendSettings.isConfigured ? "Edit connection" : "Connect backend") { editingBackend = true }
                 if model.backendSettings.isConfigured {
@@ -39,13 +38,13 @@ struct StatusView: View {
                     title: "Watch location",
                     status: model.watchSummary?.locationAuthorization.label ?? "Unknown",
                     ok: model.watchSummary?.locationAuthorization.isAuthorized == true,
-                    guidance: "Needed to match you to a Delhi zone. On the watch: Settings → Privacy & Security → Location Services → AEROSCOPE → While Using."
+                    guidance: "Needed to match you to a Delhi zone. On the watch: Settings → Privacy & Security → Location Services → Aura → While Using."
                 )
                 PermissionGuidance(
                     title: "Watch notifications",
                     status: model.watchSummary?.notificationAuthorization.label ?? "Unknown",
                     ok: model.watchSummary?.notificationAuthorization == .authorized,
-                    guidance: "Needed for warnings when the app isn't open. In the Watch app on iPhone: Notifications → AEROSCOPE."
+                    guidance: "Needed for warnings when the app isn't open. In the Watch app on iPhone: Notifications → Aura."
                 )
                 LabeledContent("Push registration", value: model.watchSummary?.pushRegistered == true ? "Registered" : "Not registered")
             } header: {
@@ -75,7 +74,7 @@ struct StatusView: View {
                 }
             }
         }
-        .navigationTitle("AEROSCOPE")
+        .navigationTitle("Aura")
         .refreshable {
             model.requestWatchSummary()
             await model.testConnection()
@@ -97,7 +96,7 @@ struct StatusView: View {
         case .ok(let health, let at):
             VStack(alignment: .leading, spacing: 2) {
                 Label("Connected", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                Text("Data: \(health.provenance == .verified ? "verified" : "demo baselines") · \(health.scenario.label)")
+                Text(health.provenance == .verified ? "Data: live CPCB / DPCC stations" : "Data: simulated scenario · \(health.scenario.label)")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Push \(health.push ? "on" : "off") · Dashboard updates \(health.realtime ? "on" : "off") · checked \(at.formatted(date: .omitted, time: .shortened))")
                     .font(.caption).foregroundStyle(.secondary)
@@ -148,14 +147,12 @@ extension RelayLogEntry.Outcome {
     }
 }
 
-/// Edits the backend URL and API key. The key goes to the Keychain and is
-/// shared with the watch over the encrypted WatchConnectivity channel.
+/// Edits the backend URL. Sign-in (Cognito) happens in the Account screen;
+/// the watch gets the same URL over WatchConnectivity.
 struct BackendSettingsView: View {
     @Environment(CompanionModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var url = ""
-    @State private var apiKey = ""
-    @State private var clearKey = false
     @State private var error: String?
     @State private var saving = false
 
@@ -163,24 +160,14 @@ struct BackendSettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("https://…execute-api…amazonaws.com/prod", text: $url)
+                    TextField("https://…execute-api.ap-south-1.amazonaws.com", text: $url)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 } header: {
                     Text("API URL")
                 } footer: {
-                    Text("The `WatchApiUrl` output of the watch backend stack, or http://<your-mac>.local:8787 for the local dev server.")
-                }
-                Section {
-                    SecureField(model.hasApiKey ? "Unchanged" : "x-api-key value", text: $apiKey)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    if model.hasApiKey { Toggle("Remove stored key", isOn: $clearKey) }
-                } header: {
-                    Text("API key")
-                } footer: {
-                    Text("Stored in the iPhone and watch Keychains. Never shown again.")
+                    Text("Aura's AWS API (the `ApiUrl` output of the App stack) — set by default — or http://<your-mac>.local:8787 for the local dev server.")
                 }
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
@@ -200,10 +187,8 @@ struct BackendSettingsView: View {
 
     private func save() {
         saving = true
-        // nil keeps the stored key; "" removes it.
-        let key: String? = clearKey ? "" : (apiKey.isEmpty ? nil : apiKey)
         Task {
-            error = await model.saveBackend(baseURL: url, apiKey: key)
+            error = await model.saveBackend(baseURL: url)
             saving = false
             if error == nil { dismiss() }
         }

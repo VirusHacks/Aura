@@ -59,11 +59,11 @@ export function evaluatePosition(input: {
   const { city, scenario } = input;
   const match = resolveLocation(city, input.location);
   const zone = city.byId.get(match.zoneId)!;
-  const reading = zoneReading(zone, scenario, city.dataset.provenance);
+  const reading = zoneReading(zone, scenario, city.dataset.provenance, city.live);
   const planned = input.trip?.plannedZoneIds ?? [];
   const i = planned.indexOf(zone.id);
   const nextZone = i >= 0 && i + 1 < planned.length ? city.byId.get(planned[i + 1]) : undefined;
-  const upcoming = nextZone ? zoneReading(nextZone, scenario, city.dataset.provenance) : null;
+  const upcoming = nextZone ? zoneReading(nextZone, scenario, city.dataset.provenance, city.live) : null;
   const decision = evaluateAlert(
     { reading, dataAsOf: input.dataAsOf, upcoming, tripPhase: input.trip?.phase ?? null, history: input.history, now: input.now },
     input.prefs,

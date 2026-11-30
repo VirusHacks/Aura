@@ -62,6 +62,4 @@ jobs:
         working-directory: watch/AeroscopeKit
     steps:
       - uses: actions/checkout@v4
-      # The current XCTest fixtures target an older WatchKit API. Keep the
-      # package build checked here until those fixtures are brought in sync.
-      - run: swift build
+      - run: swift test

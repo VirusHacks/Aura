@@ -3,7 +3,7 @@
  * client configuration and Cognito calls made from Route Handlers, so the
  * refresh token never reaches page JavaScript.
  *
- * Environment: AEROSCOPE_API_URL — the AEROSCOPE HTTP API (cloud stack output
+ * Environment: AEROSCOPE_API_URL — the Aura HTTP API (cloud stack output
  * `ApiUrl`) or the local dev server (http://localhost:8787). Everything else
  * (Cognito ids, real-time endpoints) is read from GET /v1/client-config.
  */

@@ -1,6 +1,6 @@
-# AEROSCOPE base AWS data API
+# Aura base AWS data API
 
-This folder contains the first AWS layer used by AEROSCOPE. It provides the web app with a protected data API for zone baselines and saved simulation scenarios.
+This folder contains the first AWS layer Aura was built on: a protected data API for zone baselines and saved scenarios. It is superseded by the CDK backend in [`../cloud`](../cloud/README.md), which now runs live data ingestion, the public data API, trips, alerts and routes. Kept for reference; the one part still in use is [`web/build.sh`](web/build.sh), which packages the website bundle for the CDK Web stack.
 
 ## What this stack does
 

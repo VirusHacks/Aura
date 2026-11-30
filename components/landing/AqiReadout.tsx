@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Pause, Play } from "lucide-react";
 import { getAqiBand } from "@/lib/aqi";
 import { delhiHour, timeIndexForHour } from "@/lib/landing-data";
+import { istClock } from "@/lib/live-data/readings";
 import { computeReadings, TIME_STEPS } from "@/lib/simulation-engine";
 import { useAirData } from "./AirData";
 
@@ -14,13 +15,12 @@ const noopSubscribe = () => () => {};
 const currentTimeIndex = () => timeIndexForHour(delhiHour());
 
 /**
- * A small instrument-style readout that cycles through a few neighbourhoods.
- * Values come from the scenario model at the time step nearest to the current
- * hour in Delhi, and are labelled as demo data unless a verified baseline is
- * connected.
+ * A small instrument-style readout that cycles through a few neighbourhoods:
+ * live values from the CPCB / DPCC stations once loaded (the bundled sample,
+ * clearly marked, before that).
  */
 export function AqiReadout() {
-  const { dataset, verified } = useAirData();
+  const { dataset, verified, live, readings: liveAll } = useAirData();
   // The server renders the 15:00 step; the browser shows Delhi's current hour.
   const timeIndex = useSyncExternalStore(noopSubscribe, currentTimeIndex, () => 3);
   const [i, setI] = useState(0);
@@ -28,9 +28,9 @@ export function AqiReadout() {
   const [hovered, setHovered] = useState(false);
 
   const readings = useMemo(() => {
-    const all = computeReadings(dataset, timeIndex, "traffic-haze");
+    const all = verified ? liveAll : computeReadings(dataset, timeIndex, "traffic-haze");
     return FEATURED.map((id) => all.find((r) => r.id === id)).filter((r) => r !== undefined);
-  }, [dataset, timeIndex]);
+  }, [dataset, timeIndex, verified, liveAll]);
 
   const cycling = !paused && !hovered;
   useEffect(() => {
@@ -79,10 +79,14 @@ export function AqiReadout() {
         <span>
           {r.dominant} {r.dominant === "PM2.5" ? r.pm25 : r.pm10} µg/m³
         </span>
-        <span>{step.label} scenario</span>
+        <span>{live ? `${istClock(live.generatedAt)} IST` : step.label}</span>
       </div>
       <p className="lp-note lp-prov" data-verified={verified} style={{ marginTop: 10, color: "var(--ink-2)" }}>
-        {verified ? "Modelled from a verified baseline" : "Illustrative demo data, not a live reading"}
+        {verified
+          ? r.live?.kind === "measured"
+            ? `Live · ${r.live.stations.length} CPCB / DPCC station${r.live.stations.length === 1 ? "" : "s"} nearby`
+            : "Live · CAMS model (no station nearby)"
+          : "Connecting to live stations…"}
       </p>
     </aside>
   );

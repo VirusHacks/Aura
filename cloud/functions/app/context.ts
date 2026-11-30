@@ -6,9 +6,9 @@ import { randomUUID } from "node:crypto";
 import { DEMO_DATASET } from "../../../data/demo-zones";
 import type { RoutingProviderId, Scenario } from "../../../types/api";
 import type { ZoneDataset } from "../../../types/air-quality";
-import { type City, buildCity, scenarioForClock, DEFAULT_PRESET } from "../domain/city";
+import { type City, buildCity, liveCity, scenarioForClock, withLive, DEFAULT_PRESET } from "../domain/city";
 import type { RoutingProvider } from "../domain/routing/types";
-import type { AlertsRepo, CityRepo, IdempotencyRepo, PairingRepo, TripsRepo, UsersRepo } from "../repo/types";
+import type { AirRepo, AlertsRepo, CityRepo, IdempotencyRepo, PairingRepo, TripsRepo, UsersRepo } from "../repo/types";
 import { HttpError } from "../shared/errors";
 import { type Logger, log } from "../shared/log";
 import type { EventPublisher } from "../services/events";
@@ -35,6 +35,8 @@ export interface AppConfig {
 export interface AppContext {
   config: AppConfig;
   city: CityRepo;
+  /** Live snapshots (ingestion pipeline). Absent: readings come from the scenario model. */
+  air?: AirRepo;
   trips?: TripsRepo;
   alerts?: AlertsRepo;
   users?: UsersRepo;
@@ -98,7 +100,14 @@ export async function loadCity(ctx: AppContext): Promise<City> {
   }
   const chosen = dataset ?? DEMO_DATASET;
   if (cityCache?.dataset !== chosen) cityCache = { dataset: chosen, city: buildCity(chosen) };
-  return cityCache.city;
+  if (!ctx.air) return cityCache.city;
+  try {
+    // Fresh live values (measured / modelled) drive every decision; stale or missing → scenario model.
+    return withLive(cityCache.city, liveCity(await ctx.air.latest(), ctx.clock()));
+  } catch (err) {
+    ctx.log.warn("Live snapshot unavailable; using the scenario model", { error: (err as Error).name });
+    return cityCache.city;
+  }
 }
 
 /** The dashboard's latest saved scenario (if recent), else the Delhi clock with Urban Traffic Haze. */

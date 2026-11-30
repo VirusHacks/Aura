@@ -6,6 +6,7 @@
 import { AmazonLocationRoutingProvider } from "../domain/routing/amazon-location";
 import { ZoneGraphRoutingProvider } from "../domain/routing/zone-graph";
 import {
+  DynamoAirRepo,
   DynamoAlertsRepo,
   DynamoCityRepo,
   DynamoIdempotencyRepo,
@@ -26,11 +27,13 @@ export function contextFromEnv(env: NodeJS.ProcessEnv = process.env): AppContext
   const users = table("USERS_TABLE");
   const idem = table("IDEMPOTENCY_TABLE");
   const pairing = table("PAIRING_TABLE");
+  const air = table("AIR_TABLE");
   const bus = table("EVENT_BUS_NAME");
   const location = config.routing === "amazon-location" ? new AmazonLocationRoutingProvider() : null;
   return {
     config,
     city: new DynamoCityRepo(table("ZONES_TABLE"), table("SCENARIOS_TABLE"), env.BASELINE_PROVENANCE === "verified" ? "verified" : "demo"),
+    air: air ? new DynamoAirRepo(air) : undefined,
     trips: trips ? new DynamoTripsRepo(trips) : undefined,
     alerts: alerts ? new DynamoAlertsRepo(alerts) : undefined,
     users: users ? new DynamoUsersRepo(users) : undefined,

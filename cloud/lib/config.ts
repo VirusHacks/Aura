@@ -22,6 +22,12 @@ export interface StageConfig {
   assetsBucket: string;
   logRetentionDays: number;
   locationRetentionDays: number;
+  /**
+   * Put CloudFront in front of the website. New AWS accounts can need a one-off
+   * verification (AWS Support) before creating distributions; until then the
+   * site is served straight from the Lambda function URL (HTTPS, streaming).
+   */
+  webCdn: boolean;
 }
 
 export function stageConfig(app: App): StageConfig {
@@ -29,6 +35,15 @@ export function stageConfig(app: App): StageConfig {
   const stages = (app.node.tryGetContext("stages") ?? {}) as Record<string, Partial<StageConfig>>;
   const raw = stages[stage];
   if (!raw) throw new Error(`No configuration for stage "${stage}" in cdk.json context.stages`);
+  // Account-specific and personal values stay out of the repo: "{account}" in names is
+  // filled from AWS_ACCOUNT_ID, and the alarm email comes from AEROSCOPE_ALARM_EMAIL
+  // (both exported by scripts/deploy.sh from the git-ignored cloud/.deploy.env).
+  const account = process.env.AWS_ACCOUNT_ID ?? process.env.CDK_DEFAULT_ACCOUNT ?? "";
+  if (raw.assetsBucket?.includes("{account}")) {
+    if (!account) throw new Error("assetsBucket uses {account}: set AWS_ACCOUNT_ID (scripts/deploy.sh does this)");
+    raw.assetsBucket = raw.assetsBucket.replace("{account}", account);
+  }
+  if (!raw.alarmEmail && process.env.AEROSCOPE_ALARM_EMAIL) raw.alarmEmail = process.env.AEROSCOPE_ALARM_EMAIL;
   const required = ["region", "webUrl", "assetsBucket"] as const;
   for (const key of required) if (!raw[key]) throw new Error(`stages.${stage}.${key} is required`);
   return {
@@ -46,5 +61,6 @@ export function stageConfig(app: App): StageConfig {
     assetsBucket: raw.assetsBucket!,
     logRetentionDays: raw.logRetentionDays ?? 14,
     locationRetentionDays: raw.locationRetentionDays ?? 30,
+    webCdn: raw.webCdn ?? true,
   };
 }

@@ -10,6 +10,9 @@
 | Recorded history (AWS) | https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/history?hours=24 |
 | Code repository | https://github.com/VirusHacks/Aura |
 | AWS region | ap-south-1 (Mumbai) |
+| Technical write-up (PDF, 4 pages) | [`docs/abstract/Aura-Technical-Writeup.pdf`](abstract/Aura-Technical-Writeup.pdf) |
+| Architecture diagrams | [system](architecture/system-architecture.png) · [AWS](architecture/aws-architecture.png) |
+| Demo video | 2:59, in the submission folder |
 
 ## Idea brief
 
@@ -66,15 +69,15 @@ A clearly labelled What-if mode lets anyone explore how the city responds to wea
 5. Switch to **WHAT-IF** to explore simulated weather scenarios; switch back to **LIVE** for real data.
 6. Check the raw data behind the map at [`/v1/air/live`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/live).
 
-## Demo video outline (under 3:00)
+## Demo video (2:59)
 
 | Time | Scene |
 |---|---|
-| 0:00–0:25 | The problem: one city-wide AQI hides a 150-point spread across neighbourhoods |
-| 0:25–1:15 | Live map: measured neighbourhoods, stations, gas readings, forecast and cleanest time |
-| 1:15–1:55 | Apple Watch: start a trip, poor-air warning ahead, compare a cleaner route |
-| 1:55–2:35 | AWS: the 30-minute pipeline, CloudWatch dashboard, S3 archive, Mumbai region |
-| 2:35–2:55 | Impact and next steps (more cities, pollution-aware routing) |
+| 0:00–0:40 | The problem: Delhi's PM2.5 near 10× the WHO daily guideline, and AQI that doubles within 6 km |
+| 0:40–1:21 | The live map: Chandni Chowk explained, the cleanest time to leave, forecast and satellite fires, night haze |
+| 1:21–2:09 | Apple Watch: pairing by code, a real trip on the watch's GPS (Lodhi Garden → Mayur Vihar), a warning ahead, a 21% cleaner route, mirrored live on the website |
+| 2:09–2:47 | How it works: the data sources and the AWS pipeline in Mumbai |
+| 2:47–2:59 | Impact and close |
 
 ## Limits we state openly
 

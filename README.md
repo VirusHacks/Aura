@@ -6,11 +6,14 @@
 | **Live 3D map** | [`/map`](https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws/map) |
 | **Public data API** | [`/v1/air/live`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/live) · [`/v1/air/history`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/air/history?hours=24) · [`/v1/health`](https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com/v1/health) |
 | **AWS region** | ap-south-1 (Mumbai) |
-| **Idea brief & build summary** | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) |
+| **Idea brief & build summary** | [`docs/SUBMISSION.md`](docs/SUBMISSION.md) · technical write-up [PDF](docs/abstract/Aura-Technical-Writeup.pdf) |
+| **Demo video** | 2:59, in the submission folder |
 
 Aura is an interactive air-pollution awareness platform for Delhi.
 
 It combines a 3D digital twin of the city with an Apple Watch companion. The goal is simple: help people understand the air around them and make safer travel decisions.
+
+![How Aura works: government stations and satellites feed Aura on AWS, which serves a live 3D map and warnings on an Apple Watch](docs/architecture/system-architecture.png)
 
 > Aura was first built under the working name AEROSCOPE; internal code and AWS resource names (`AeroscopeKit`, `Aeroscope-prod-*` stacks, `/aeroscope/…` parameters) still use it.
 
@@ -150,21 +153,32 @@ Everything runs from one AWS CDK app in [`cloud/`](cloud/README.md): three stack
 
 ## 6. Architecture
 
-The main flow is:
+Two diagrams: what the system does, and how it runs on AWS. Both are generated from [`docs/architecture/gen_iso.py`](docs/architecture/gen_iso.py) (`python3 docs/architecture/gen_iso.py`).
 
-![Aura architecture](public/architecture.png)
+### System: from a government station to your wrist
 
-In plain language:
+![System architecture](docs/architecture/system-architecture.png)
 
-0. Every 30 minutes EventBridge runs the ingestion Lambda, which pulls CPCB / OpenAQ stations, the CAMS model and NASA fire detections, and stores the result in DynamoDB and S3.
-1. The watch or web dashboard sends a trip, location or route request.
-2. API Gateway receives the request and Lambda runs the business logic.
-3. Lambda reads the latest live readings and writes shared state in DynamoDB.
-4. Amazon Location can provide route alternatives.
-5. EventBridge forwards important events such as pollution alerts, through SQS queues.
-6. SNS/APNs can notify the watch.
-7. AppSync Events can update the web dashboard in realtime.
-8. CloudWatch records logs and metrics so the system can be monitored.
+1. **Measure.** Delhi's government stations (CPCB / DPCC) report PM2.5, PM10 and gases; OpenAQ adds units.
+2. **Add context.** NASA FIRMS satellites flag fires; the CAMS model (via Open-Meteo) adds wind and a forecast.
+3. **Fuse and keep.** Every 30 minutes Aura maps the stations onto 17 neighbourhoods and keeps the history.
+4. **Show.** The 3D map colours each neighbourhood and lists the stations behind it.
+5. **Track.** On a trip the watch sends its position; Aura finds the zone.
+6. **Warn.** Poor air ahead taps the wrist, with a route that cuts exposure.
+7. **Share.** A paired watch appears live on the signed-in map.
+
+### AWS: serverless, in Mumbai
+
+![AWS architecture](docs/architecture/aws-architecture.png)
+
+1. **Pull.** EventBridge starts the AirIngest Lambda every 30 minutes; provider keys come from SSM Parameter Store, and every call is charged to a budget in DynamoDB first.
+2. **Store.** The fused snapshot goes to DynamoDB (latest + 7-day history) and S3 (archive of every snapshot).
+3. **Read.** API Gateway → Lambda reads one DynamoDB item; users never reach a data provider.
+4. **Browse.** The Next.js site runs on Lambda (static assets on S3) and calls the API.
+5. **Trip.** The watch calls the API with a Cognito token; Amazon Location supplies road routes, which Aura scores by exposure.
+6. **Emit.** Trip and alert events go through EventBridge into SQS, processed in small batches with dead-letter queues.
+7. **Sync.** AppSync Events moves the watch live on the signed-in dashboard.
+8. **Notify.** SNS pushes alerts to the watch through APNs (when configured). CloudWatch dashboards and 15 alarms watch all of it.
 
 ### Current deployment status
 

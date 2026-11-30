@@ -1,12 +1,14 @@
 # How Aura runs on AWS
 
+![Aura on AWS](architecture/aws-architecture.png)
+
 Aura is three CloudFormation stacks defined with AWS CDK in [`cloud/`](../cloud/), deployed in **ap-south-1 (Mumbai)**:
 
 | Stack | What it holds |
 |---|---|
 | `Aeroscope-<stage>-Data` | Cognito user pool and app clients; DynamoDB tables (trips, alerts, users, idempotency, pairing, **AirSnapshots**); S3 **air-data archive** |
 | `Aeroscope-<stage>-App` | Lambda functions, HTTP API (API Gateway), EventBridge bus and rules, **scheduled ingestion**, AppSync Events, Amazon Location permissions, SQS dead-letter queues, CloudWatch dashboard and alarms |
-| `Aeroscope-<stage>-Web` | The website: Next.js on Lambda (Lambda Web Adapter, response streaming) behind CloudFront |
+| `Aeroscope-<stage>-Web` | The website: Next.js on Lambda (Lambda Web Adapter, response streaming), assets on S3; CloudFront switches on with one flag |
 
 ```text
                  ┌──────────── every 30 min (EventBridge rule) ────────────┐
@@ -17,7 +19,7 @@ Aura is three CloudFormation stacks defined with AWS CDK in [`cloud/`](../cloud/
                                      ├──▶ S3 archive              (every snapshot, 30-day lifecycle)
                                      └──▶ CloudWatch metrics      (zones measured, stations, data age, failures)
 
-  Browser ──▶ CloudFront ──▶ Web Lambda (Next.js) ──▶ API Gateway ──▶ Public / Trips / Alerts / Routes Lambdas
+  Browser ──▶ Lambda URL ──▶ Web Lambda (Next.js) ──▶ API Gateway ──▶ Public / Trips / Alerts / Routes Lambdas
   Watch / iPhone ─────────────────────────────────▶ API Gateway (Cognito JWT)        │
                                                                                       ├──▶ DynamoDB (latest live readings, user data)
                                                                                       ├──▶ Amazon Location (route candidates)

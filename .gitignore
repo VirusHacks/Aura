@@ -46,5 +46,8 @@ next-env.d.ts
 /infra/.aws-sam
 /infra/web/.build
 
+# raw geography downloads (scripts/mumbai/fetch-sources.ts); the built assets live in public/geo
+/.cache/
+
 # private deploy settings (alarm email, account overrides)
 /cloud/.deploy.env

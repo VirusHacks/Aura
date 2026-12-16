@@ -18,6 +18,20 @@ import { EventBridgePublisher, MemoryEventPublisher } from "../services/events";
 import { SnsPushSender } from "../services/push";
 import { type AppContext, configFromEnv, defaultIds } from "../app/context";
 
+import type { CityId } from "../../../lib/cities/registry";
+
+/** One repository (and so one short-lived cache) per city; records are keyed by city id. */
+function airRepos(table: string) {
+  const repos = new Map<CityId, DynamoAirRepo>();
+  return (city: CityId) => {
+    let repo = repos.get(city);
+    if (!repo) {
+      repo = new DynamoAirRepo(table, city);
+      repos.set(city, repo);
+    }
+    return repo;
+  };
+}
 
 export function contextFromEnv(env: NodeJS.ProcessEnv = process.env): AppContext {
   const config = configFromEnv(env);
@@ -33,7 +47,8 @@ export function contextFromEnv(env: NodeJS.ProcessEnv = process.env): AppContext
   return {
     config,
     city: new DynamoCityRepo(table("ZONES_TABLE"), table("SCENARIOS_TABLE"), env.BASELINE_PROVENANCE === "verified" ? "verified" : "demo"),
-    air: air ? new DynamoAirRepo(air) : undefined,
+    air: air ? new DynamoAirRepo(air, "delhi") : undefined,
+    airFor: air ? airRepos(air) : undefined,
     trips: trips ? new DynamoTripsRepo(trips) : undefined,
     alerts: alerts ? new DynamoAlertsRepo(alerts) : undefined,
     users: users ? new DynamoUsersRepo(users) : undefined,

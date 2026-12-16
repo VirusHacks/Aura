@@ -13,6 +13,8 @@
  */
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { GetParametersCommand, SSMClient } from "@aws-sdk/client-ssm";
+import { CITY_IDS, type CityId } from "../../../lib/cities/registry";
+import { CITY_CONFIGS } from "../../../lib/live-data/city";
 import { buildLiveSnapshot, NoLiveDataError, type LiveSourceKeys } from "../../../lib/live-data/snapshot";
 import type { LiveSnapshot } from "../../../types/live";
 import { DynamoAirRepo, DynamoCallBudget } from "../repo/dynamo";
@@ -43,26 +45,68 @@ async function loadKeys(): Promise<LiveSourceKeys> {
   return keys;
 }
 
+/** Delhi keeps the original archive layout; every other city gets its own prefix under snapshots/ (same lifecycle rule). */
 function archiveKey(snapshot: LiveSnapshot): string {
   const t = snapshot.generatedAt; // 2026-11-29T04:30:00.000Z
-  return `snapshots/${t.slice(0, 4)}/${t.slice(5, 7)}/${t.slice(8, 10)}/${t.slice(11, 13)}${t.slice(14, 16)}.json`;
+  const city = snapshot.city === "delhi" ? "" : `${snapshot.city}/`;
+  return `snapshots/${city}${t.slice(0, 4)}/${t.slice(5, 7)}/${t.slice(8, 10)}/${t.slice(11, 13)}${t.slice(14, 16)}.json`;
 }
 
-export async function handler(): Promise<{ generatedAt: string; measuredZones: number; stations: number }> {
+/** Cities to ingest: INGEST_CITIES (comma-separated) or every supported city. */
+function ingestCities(): CityId[] {
+  const wanted = env("INGEST_CITIES")
+    .split(",")
+    .map((c) => c.trim().toLowerCase())
+    .filter(Boolean);
+  return wanted.length ? CITY_IDS.filter((c) => wanted.includes(c)) : [...CITY_IDS];
+}
+
+interface CityResult {
+  city: CityId;
+  generatedAt: string;
+  measuredZones: number;
+  stations: number;
+}
+
+/**
+ * Runs every city independently: one city's provider outage leaves the other
+ * cities' snapshots intact. The run fails (and alarms) only if every city failed.
+ */
+export async function handler(): Promise<{ cities: CityResult[]; failed: CityId[] }> {
+  const keys = await loadKeys();
+  const results: CityResult[] = [];
+  const failed: CityId[] = [];
+  // Concurrently, so adding a city does not push the run past the Lambda timeout.
+  const cities = ingestCities();
+  const settled = await Promise.allSettled(cities.map((city) => ingestCity(city, keys)));
+  settled.forEach((r, i) => {
+    if (r.status === "fulfilled") results.push(r.value);
+    else {
+      failed.push(cities[i]);
+      log.error("City ingestion failed", { city: cities[i], error: r.reason instanceof Error ? r.reason.message : String(r.reason) });
+    }
+  });
+  if (results.length === 0) throw new Error(`Ingestion failed for every city (${failed.join(", ")})`);
+  return { cities: results, failed };
+}
+
+async function ingestCity(cityId: CityId, keys: LiveSourceKeys): Promise<CityResult> {
   const started = Date.now();
+  // Delhi's metrics keep their original (dimensionless) names so the existing alarms keep working.
+  const cityDims: Record<string, string> = cityId === "delhi" ? {} : { City: cityId };
   let snapshot: LiveSnapshot;
   try {
-    // Every provider call is charged to a DynamoDB-backed budget (lib/live-data/budget.ts).
-    snapshot = await buildLiveSnapshot({ keys: await loadKeys(), pipeline: "aws", budget: new DynamoCallBudget(env("AIR_TABLE")) });
+    // Every provider call is charged to a DynamoDB-backed budget (lib/live-data/budget.ts), shared by all cities.
+    snapshot = await buildLiveSnapshot({ keys, pipeline: "aws", budget: new DynamoCallBudget(env("AIR_TABLE")), city: CITY_CONFIGS[cityId] });
   } catch (err) {
-    metric("IngestFailures");
-    if (err instanceof NoLiveDataError) log.error("No live source succeeded; keeping the previous snapshot", { sources: err.sources });
+    metric("IngestFailures", 1, cityDims);
+    if (err instanceof NoLiveDataError) log.error("No live source succeeded; keeping the previous snapshot", { city: cityId, sources: err.sources });
     throw err; // Lambda Errors + the freshness alarm make this visible.
   }
 
   const bucket = env("ARCHIVE_BUCKET");
   await Promise.all([
-    new DynamoAirRepo(env("AIR_TABLE")).put(snapshot, Number(env("AIR_HISTORY_DAYS") || 7)),
+    new DynamoAirRepo(env("AIR_TABLE"), cityId).put(snapshot, Number(env("AIR_HISTORY_DAYS") || 7)),
     bucket
       ? s3.send(
           new PutObjectCommand({
@@ -76,18 +120,19 @@ export async function handler(): Promise<{ generatedAt: string; measuredZones: n
   ]);
 
   const oldest = snapshot.zones.filter((z) => z.kind === "measured").map((z) => Date.parse(z.observedAt));
-  metric("IngestSuccess");
-  metric("MeasuredZones", snapshot.measuredZones);
-  metric("StationsUsed", snapshot.stations.length);
-  metric("IngestDurationMs", Date.now() - started, {}, "Milliseconds");
-  if (oldest.length > 0) metric("MeasuredDataAgeMinutes", Math.round((Date.now() - Math.min(...oldest)) / 60_000), {}, "None");
-  for (const s of snapshot.sources) if (!s.ok) metric("SourceUnavailable", 1, { Source: s.id });
+  metric("IngestSuccess", 1, cityDims);
+  metric("MeasuredZones", snapshot.measuredZones, cityDims);
+  metric("StationsUsed", snapshot.stations.length, cityDims);
+  metric("IngestDurationMs", Date.now() - started, cityDims, "Milliseconds");
+  if (oldest.length > 0) metric("MeasuredDataAgeMinutes", Math.round((Date.now() - Math.min(...oldest)) / 60_000), cityDims, "None");
+  for (const s of snapshot.sources) if (!s.ok) metric("SourceUnavailable", 1, { Source: s.id, ...cityDims });
 
   log.info("Live snapshot stored", {
+    city: cityId,
     generatedAt: snapshot.generatedAt,
     measuredZones: snapshot.measuredZones,
     stations: snapshot.stations.length,
     sources: snapshot.sources.map((s) => ({ id: s.id, ok: s.ok, count: s.count, error: s.error })),
   });
-  return { generatedAt: snapshot.generatedAt, measuredZones: snapshot.measuredZones, stations: snapshot.stations.length };
+  return { city: cityId, generatedAt: snapshot.generatedAt, measuredZones: snapshot.measuredZones, stations: snapshot.stations.length };
 }

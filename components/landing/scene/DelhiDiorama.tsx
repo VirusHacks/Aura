@@ -50,11 +50,11 @@ const THEMES: Record<DioramaMode, Theme> = {
   },
   journey: {
     fog: "#1b1f23",
-    ground: "#1f2428",
-    river: "#17262f",
-    road: "#2d343b",
-    street: "#252b31",
-    building: ["#3a4148", "#2a3036"],
+    ground: "#2b3238",
+    river: "#1f3a48",
+    road: "#46505a",
+    street: "#38414a",
+    building: ["#7d8894", "#56606b"],
     particle: "#c9c2b6",
     particleOpacity: 0.22,
     additive: true,
@@ -500,11 +500,11 @@ export default function DelhiDiorama({ mode, readings, reducedMotion, mobile, pr
   const theme = THEMES[mode];
   return (
     <>
-      <fog attach="fog" args={[theme.fog, mode === "hero" ? 300 : 170, mode === "hero" ? 720 : 420]} />
-      <hemisphereLight args={[mode === "hero" ? "#fffdf8" : "#9fb6c8", mode === "hero" ? "#cfc6b6" : "#151a1e", mode === "hero" ? 1.05 : 0.9]} />
+      <fog attach="fog" args={[theme.fog, mode === "hero" ? 300 : 260, mode === "hero" ? 720 : 640]} />
+      <hemisphereLight args={[mode === "hero" ? "#fffdf8" : "#9fb6c8", mode === "hero" ? "#cfc6b6" : "#2a3138", mode === "hero" ? 1.05 : 1.7]} />
       <directionalLight
         position={[-130, 120, 70]}
-        intensity={mode === "hero" ? 2.6 : 0.8}
+        intensity={mode === "hero" ? 2.6 : 2}
         color={mode === "hero" ? "#fff6ea" : "#cfe2f2"}
         castShadow={!mobile}
         shadow-mapSize={[2048, 2048]}

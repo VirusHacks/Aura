@@ -7,6 +7,8 @@
  * guess whether a value is measured, modelled or a what-if scenario.
  */
 
+import type { CityId } from "../lib/cities/registry";
+
 /** How a zone value was obtained. */
 export type LiveValueKind =
   /** Interpolated from ground monitoring stations (CPCB / DPCC) near the zone. */
@@ -85,6 +87,13 @@ export interface LiveZoneValue {
   stations: ContributingStation[];
   /** Hourly AQI for the next 24 h: CAMS forecast scaled to this zone's current value. */
   forecast: LiveForecastPoint[];
+  /**
+   * Gaseous pollutants from the CAMS model for this zone's model cell, µg/m³
+   * (modelled even when PM is measured). Absent when the model did not return them.
+   */
+  gases?: Partial<Record<"no2" | "so2" | "o3" | "co", number>>;
+  /** Weighted CPCB sub-indices (0–500) of the contributing stations' gases, when they report any. */
+  stationSubIndex?: Partial<Record<"no2" | "so2" | "co" | "o3" | "nh3", number>>;
 }
 
 export interface LiveForecastPoint {
@@ -101,6 +110,16 @@ export interface LiveWeather {
   /** Compass bearing the wind blows FROM, degrees. */
   windFrom: number;
   observedAt: string;
+  /** Relative humidity, %. */
+  humidity?: number;
+  /** Precipitation in the last hour, mm. */
+  precipitation?: number;
+  /** Surface pressure, hPa. */
+  pressure?: number;
+  /** Cloud cover, %. */
+  cloudCover?: number;
+  /** Where the weather was sampled. */
+  at?: { lat: number; lon: number };
 }
 
 export interface LiveSourceStatus {
@@ -117,7 +136,7 @@ export interface LiveSourceStatus {
 
 export interface LiveSnapshot {
   version: 1;
-  city: "delhi";
+  city: CityId;
   /** When the pipeline produced this snapshot (ISO). */
   generatedAt: string;
   /** Where it was produced: the AWS ingestion pipeline or the local dev fallback. */
@@ -130,6 +149,8 @@ export interface LiveSnapshot {
   measuredZones: number;
   /** Satellite fire detections (null when the FIRMS source is not configured or failed). */
   fires?: FireSummary | null;
+  /** Fusion settings used, so the UI can state its method. */
+  method?: { stationRadiusKm: number; maxObservationAgeHours: number; modelResolution: string };
 }
 
 /** One past moment of the city, as recorded by the pipeline (compact form for timelines). */

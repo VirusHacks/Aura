@@ -58,10 +58,15 @@ function forecastFor(model: ModelPointResult | null, pm25Now: number, pm10Now: n
   });
 }
 
-export function fuseZone(zone: ZoneAnchor, stations: readonly StationObservation[], model: ModelPointResult | null): LiveZoneValue | null {
+export function fuseZone(
+  zone: ZoneAnchor,
+  stations: readonly StationObservation[],
+  model: ModelPointResult | null,
+  radiusKm: number = STATION_RADIUS_KM,
+): LiveZoneValue | null {
   const near = stations
     .map((s) => ({ s, d: distanceKm(zone.geo, { lat: s.lat, lon: s.lon }) }))
-    .filter((x) => x.d <= STATION_RADIUS_KM)
+    .filter((x) => x.d <= radiusKm)
     .sort((a, b) => a.d - b.d)
     .slice(0, MAX_STATIONS)
     .map((x) => ({ ...x, w: 1 / Math.max(MIN_DISTANCE_KM, x.d) ** 2 }));
@@ -85,7 +90,14 @@ export function fuseZone(zone: ZoneAnchor, stations: readonly StationObservation
       aqi: aqiFromConcentrations(x.s.pm25 ?? (x.s.pm10 ?? 0) / ratio, x.s.pm10 ?? (x.s.pm25 ?? 0) * ratio),
       observedAt: x.s.observedAt,
     }));
-    return zoneValue(zone.id, "measured", pm25, pm10, contributing, model);
+    const value = zoneValue(zone.id, "measured", pm25, pm10, contributing, model);
+    const gasKeys = ["no2", "so2", "co", "o3", "nh3"] as const;
+    const sub: LiveZoneValue["stationSubIndex"] = {};
+    for (const g of gasKeys) {
+      const v = weightedMean(near.map((x) => ({ w: x.w, v: x.s.subIndex?.[g] })));
+      if (v !== null) sub[g] = Math.round(v);
+    }
+    return Object.keys(sub).length ? { ...value, stationSubIndex: sub } : value;
   }
 
   if (!modelNow) return null;
@@ -104,7 +116,9 @@ function zoneValue(
   const pm25 = round1(pm25Raw);
   const pm10 = round1(pm10Raw);
   const observedAt = stations.length > 0 ? stations.map((s) => s.observedAt).sort()[0] : (modelTime ?? new Date(0).toISOString());
+  const gases = model?.current?.gases;
   return {
+    ...(gases ? { gases } : {}),
     zoneId,
     kind,
     aqi: aqiFromConcentrations(pm25, pm10),

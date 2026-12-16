@@ -133,3 +133,45 @@ describe("recorded history", () => {
     expect(body.points[0].zones["z-cc"].aqi).toBe(350);
   });
 });
+
+describe("city-scoped live data", () => {
+  function twoCityWorld(delhi: LiveSnapshot | null, mumbai: LiveSnapshot | null) {
+    const w = liveWorld(delhi);
+    const repos = { delhi: w.air, mumbai: new MemoryAirRepo(mumbai) };
+    w.ctx.airFor = (city) => repos[city];
+    return { ...w, repos };
+  }
+  const mumbaiSnap = (at: Date): LiveSnapshot => ({ ...snapshot(at, [zone("mum-bandra", 190)]), city: "mumbai" });
+
+  it("serves each city from its own store; no city means Delhi, as before", async () => {
+    const delhi = snapshot(T0, [zone("z-cc", 412)]);
+    const mumbai = mumbaiSnap(T0);
+    const w = twoCityWorld(delhi, mumbai);
+    expect((await w.call("GET", "/v1/air/live", { user: null })).body).toEqual(delhi);
+    expect((await w.call("GET", "/v1/air/live?city=delhi", { user: null })).body).toEqual(delhi);
+    expect((await w.call("GET", "/v1/air/live?city=mumbai", { user: null })).body).toEqual(mumbai);
+  });
+
+  it("rejects unknown cities and never falls back to another city's data", async () => {
+    const w = twoCityWorld(snapshot(T0, [zone("z-cc", 412)]), null);
+    expect((await w.call("GET", "/v1/air/live?city=paris", { user: null })).status).toBe(400);
+    // Mumbai has not been ingested yet: 503, not Delhi's snapshot.
+    expect((await w.call("GET", "/v1/air/live?city=mumbai", { user: null })).status).toBe(503);
+  });
+
+  it("refuses a stored snapshot that belongs to a different city", async () => {
+    const w = twoCityWorld(null, snapshot(T0, [zone("z-cc", 412)]));
+    expect((await w.call("GET", "/v1/air/live?city=mumbai", { user: null })).status).toBe(500);
+  });
+
+  it("keeps history per city", async () => {
+    const w = twoCityWorld(null, null);
+    await w.repos.delhi.put(snapshot(new Date(T0.getTime() - 3600_000), [zone("z-cc", 300)]));
+    await w.repos.mumbai.put(mumbaiSnap(new Date(T0.getTime() - 3600_000)));
+    const res = await w.call("GET", "/v1/air/history?city=mumbai", { user: null });
+    const body = res.body as { city: string; points: { zones: Record<string, unknown> }[] };
+    expect(body.city).toBe("mumbai");
+    expect(body.points).toHaveLength(1);
+    expect(Object.keys(body.points[0].zones)).toEqual(["mum-bandra"]);
+  });
+});

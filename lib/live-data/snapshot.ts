@@ -10,7 +10,7 @@ import { type CityConfig, DELHI, inBox } from "./city";
 import { dedupeStations, fuseZone, type ZoneAnchor } from "./fusion";
 import { type CallBudget, guardedFetch, MemoryBudget } from "./budget";
 import type { FetchFn } from "./http";
-import { isFresh } from "./quality";
+import { isFresh, MAX_OBSERVATION_AGE_MS } from "./quality";
 import { fetchCpcbStations } from "./sources/cpcb";
 import { fetchFires } from "./sources/firms";
 import { fetchModelPoints, fetchWeather, type ModelPointResult } from "./sources/open-meteo";
@@ -97,10 +97,17 @@ export async function buildLiveSnapshot(opts: BuildOptions): Promise<LiveSnapsho
   const skipped = Promise.reject(new Error("no API key configured"));
   skipped.catch(() => undefined);
 
+  // CAMS is sampled at the city's model points when it has them (coarse grid), else at every zone anchor.
+  const modelPoints = city.modelPoints ?? zones.map((z) => z.geo);
+  const modelIndex = zones.map((z) =>
+    city.modelPoints
+      ? city.modelPoints.reduce((best, p, i) => (Math.hypot(p.lat - z.geo.lat, p.lon - z.geo.lon) < Math.hypot(city.modelPoints![best].lat - z.geo.lat, city.modelPoints![best].lon - z.geo.lon) ? i : best), 0)
+      : zones.indexOf(z),
+  );
   const [openaq, cpcb, model, weather, fires] = await Promise.all([
     settle(opts.keys.openaq ? fetchOpenAqStations(opts.keys.openaq, via("openaq"), now, city) : skipped),
     settle(opts.keys.dataGovIn ? fetchCpcbStations(opts.keys.dataGovIn, via("cpcb"), city) : skipped),
-    settle(fetchModelPoints(zones.map((z) => z.geo), via("open-meteo"), now)),
+    settle(fetchModelPoints(modelPoints, via("open-meteo"), now)),
     settle(fetchWeather(city.centre, via("open-meteo"))),
     settle<FireSummary>(opts.keys.firms ? fetchFires(opts.keys.firms, city, via("firms"), now) : skipped),
   ]);
@@ -110,7 +117,7 @@ export async function buildLiveSnapshot(opts: BuildOptions): Promise<LiveSnapsho
   const cpcbStations = cpcb.ok ? usable(cpcb.value) : [];
   // OpenAQ carries hourly concentrations with units, so it wins where both report.
   const stations = dedupeStations(oaqStations, cpcbStations);
-  const models: (ModelPointResult | null)[] = model.ok ? model.value : zones.map(() => null);
+  const models: (ModelPointResult | null)[] = model.ok ? model.value : modelPoints.map(() => null);
 
   const status = (id: LiveSourceStatus["id"], r: { ok: boolean; error?: string }, count: number): LiveSourceStatus => ({
     ...META[id],
@@ -122,17 +129,17 @@ export async function buildLiveSnapshot(opts: BuildOptions): Promise<LiveSnapsho
     status("openaq", openaq, oaqStations.length),
     // CPCB counts every fresh station it supplied (as a station, or as gas readings merged into an OpenAQ twin).
     status("cpcb", cpcb, cpcbStations.length),
-    status("open-meteo", model.ok && weather.ok ? { ok: true } : { ok: false, error: !model.ok ? model.error : (weather as { error: string }).error }, model.ok ? zones.length : 0),
+    status("open-meteo", model.ok && weather.ok ? { ok: true } : { ok: false, error: !model.ok ? model.error : (weather as { error: string }).error }, model.ok ? modelPoints.length : 0),
     // Zero fires is a valid observation, so FIRMS is "ok" whenever the request worked.
     { ...META.firms, ok: fires.ok, count: fires.ok ? fires.value.regionCount : 0, ...(fires.ok ? {} : { error: fires.error }) },
   ];
 
-  const values = zones.map((z, i) => fuseZone(z, stations, models[i])).filter((v) => v !== null);
+  const values = zones.map((z, i) => fuseZone(z, stations, models[modelIndex[i]] ?? null, city.stationRadiusKm)).filter((v) => v !== null);
   if (values.length === 0) throw new NoLiveDataError(sources);
 
   return {
     version: 1,
-    city: "delhi",
+    city: city.id,
     generatedAt: now.toISOString(),
     pipeline: opts.pipeline,
     sources,
@@ -141,5 +148,6 @@ export async function buildLiveSnapshot(opts: BuildOptions): Promise<LiveSnapsho
     weather: weather.ok ? (weather.value as LiveWeather) : null,
     measuredZones: values.filter((v) => v.kind === "measured").length,
     fires: fires.ok ? fires.value : null,
+    method: { stationRadiusKm: city.stationRadiusKm, maxObservationAgeHours: MAX_OBSERVATION_AGE_MS / 3600_000, modelResolution: city.modelResolution },
   };
 }

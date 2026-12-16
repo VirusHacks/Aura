@@ -8,6 +8,7 @@ import type { RoutingProviderId, Scenario } from "../../../types/api";
 import type { ZoneDataset } from "../../../types/air-quality";
 import { type City, buildCity, liveCity, scenarioForClock, withLive, DEFAULT_PRESET } from "../domain/city";
 import type { RoutingProvider } from "../domain/routing/types";
+import type { CityId } from "../../../lib/cities/registry";
 import type { AirRepo, AlertsRepo, CityRepo, IdempotencyRepo, PairingRepo, TripsRepo, UsersRepo } from "../repo/types";
 import { HttpError } from "../shared/errors";
 import { type Logger, log } from "../shared/log";
@@ -35,8 +36,10 @@ export interface AppConfig {
 export interface AppContext {
   config: AppConfig;
   city: CityRepo;
-  /** Live snapshots (ingestion pipeline). Absent: readings come from the scenario model. */
+  /** Live snapshots (ingestion pipeline) for Delhi, the city trips and alerts run on. Absent: readings come from the scenario model. */
   air?: AirRepo;
+  /** Live snapshots for any supported city (GET /v1/air/live?city=…). Absent: only Delhi's are served, from `air`. */
+  airFor?: (city: CityId) => AirRepo;
   trips?: TripsRepo;
   alerts?: AlertsRepo;
   users?: UsersRepo;

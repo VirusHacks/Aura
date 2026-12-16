@@ -18,6 +18,7 @@ import { EnvironmentMenu, EnvironmentPanel } from "./EnvironmentMenu";
 import { LayerList, LayerMenu } from "./LayerMenu";
 import { SearchBox } from "./SearchBox";
 import { LiveButton } from "../live/LivePanel";
+import { CitySwitcher } from "../ui/CitySwitcher";
 
 export function Logo() {
   return (
@@ -336,6 +337,7 @@ export function TopNavigation() {
         <Logo />
       </Link>
       <div className="mx-1 hidden h-6 w-px bg-[var(--line)] md:block" />
+      <CitySwitcher current="delhi" />
       <div className="hidden w-[min(300px,26vw)] md:block">
         <SearchBox />
       </div>

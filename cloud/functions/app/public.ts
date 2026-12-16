@@ -4,6 +4,7 @@
  * Nothing here reads or writes user data.
  */
 import { ZONE_LINKS } from "../../../data/delhi-geo";
+import { CITY_IDS, DEFAULT_CITY, cityFromParam } from "../../../lib/cities/registry";
 import type {
   AirQualityZonesResponse,
   ClientConfig,
@@ -110,18 +111,32 @@ async function current(req: ApiRequest, ctx: AppContext) {
   return ok(body);
 }
 
+/**
+ * The snapshot store for `?city=` (default Delhi, so existing clients are
+ * unchanged). An unknown city is a 400, never another city's data.
+ */
+function airRepoFor(req: ApiRequest, ctx: AppContext) {
+  const city = cityFromParam(req.query.city);
+  if (!city) throw new HttpError(400, `Unknown city; supported: ${CITY_IDS.join(", ")}`);
+  if (city === DEFAULT_CITY && ctx.air) return { city, repo: ctx.air };
+  return { city, repo: need(ctx.airFor, "air")(city) };
+}
+
 /** Latest snapshot from the ingestion pipeline: what the dashboard renders in Live mode. */
-async function airLive(_req: ApiRequest, ctx: AppContext) {
-  const snapshot = await need(ctx.air, "air").latest();
-  if (!snapshot) throw new HttpError(503, "No live snapshot yet: the ingestion schedule has not run");
+async function airLive(req: ApiRequest, ctx: AppContext) {
+  const { city, repo } = airRepoFor(req, ctx);
+  const snapshot = await repo.latest();
+  if (!snapshot) throw new HttpError(503, `No live snapshot for ${city} yet: the ingestion schedule has not run`);
+  if (snapshot.city !== city) throw new HttpError(500, "Stored snapshot belongs to another city");
   return ok(snapshot);
 }
 
 /** Compact recorded history (default 24 h, max 7 days) for the dashboard timeline. */
 async function airHistory(req: ApiRequest, ctx: AppContext) {
+  const { city, repo } = airRepoFor(req, ctx);
   const hours = Math.min(168, Math.max(1, Number(req.query.hours) || 24));
   const since = new Date(ctx.clock().getTime() - hours * 3600_000).toISOString();
-  return ok({ points: await need(ctx.air, "air").history(since), hours });
+  return ok({ city, points: await repo.history(since), hours });
 }
 
 async function scenario(_req: ApiRequest, ctx: AppContext) {

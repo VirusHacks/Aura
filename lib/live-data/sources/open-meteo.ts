@@ -25,13 +25,21 @@ export interface ModelSeriesPoint {
 
 export interface ModelPointResult {
   /** Model value for the current hour. */
-  current: ModelSeriesPoint | null;
+  current: (ModelSeriesPoint & { gases?: Partial<Record<"no2" | "so2" | "o3" | "co", number>> }) | null;
   /** Hourly values from the current hour onward (up to 24 h). */
   hourly: ModelSeriesPoint[];
 }
 
 interface AqResponse {
-  current?: { time?: string; pm2_5?: number | null; pm10?: number | null };
+  current?: {
+    time?: string;
+    pm2_5?: number | null;
+    pm10?: number | null;
+    nitrogen_dioxide?: number | null;
+    sulphur_dioxide?: number | null;
+    ozone?: number | null;
+    carbon_monoxide?: number | null;
+  };
   hourly?: { time?: string[]; pm2_5?: (number | null)[]; pm10?: (number | null)[] };
 }
 
@@ -40,9 +48,16 @@ const utc = (t: string) => (t.endsWith("Z") ? t : t.length === 16 ? `${t}:00Z` :
 
 function parseAq(body: AqResponse, now: Date): ModelPointResult {
   const c = body.current;
+  const gases: Partial<Record<"no2" | "so2" | "o3" | "co", number>> = {};
+  if (c) {
+    if (isFiniteNumber(c.nitrogen_dioxide)) gases.no2 = c.nitrogen_dioxide;
+    if (isFiniteNumber(c.sulphur_dioxide)) gases.so2 = c.sulphur_dioxide;
+    if (isFiniteNumber(c.ozone)) gases.o3 = c.ozone;
+    if (isFiniteNumber(c.carbon_monoxide)) gases.co = c.carbon_monoxide;
+  }
   const current =
     c && c.time && isFiniteNumber(c.pm2_5) && isFiniteNumber(c.pm10)
-      ? { time: new Date(utc(c.time)).toISOString(), pm25: c.pm2_5, pm10: c.pm10 }
+      ? { time: new Date(utc(c.time)).toISOString(), pm25: c.pm2_5, pm10: c.pm10, ...(Object.keys(gases).length ? { gases } : {}) }
       : null;
   const h = body.hourly;
   const hourly: ModelSeriesPoint[] = [];
@@ -70,7 +85,7 @@ export async function fetchModelPoints(
   const params = new URLSearchParams({
     latitude: points.map((p) => p.lat.toFixed(4)).join(","),
     longitude: points.map((p) => p.lon.toFixed(4)).join(","),
-    current: "pm2_5,pm10",
+    current: "pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,ozone,carbon_monoxide",
     hourly: "pm2_5,pm10",
     forecast_days: "2",
     timezone: "GMT",
@@ -82,7 +97,16 @@ export async function fetchModelPoints(
 }
 
 interface WeatherResponse {
-  current?: { time?: string; temperature_2m?: number; wind_speed_10m?: number; wind_direction_10m?: number };
+  current?: {
+    time?: string;
+    temperature_2m?: number;
+    wind_speed_10m?: number;
+    wind_direction_10m?: number;
+    relative_humidity_2m?: number;
+    precipitation?: number;
+    surface_pressure?: number;
+    cloud_cover?: number;
+  };
 }
 
 /** Current temperature and 10 m wind (m/s, direction it blows FROM) at one point. */
@@ -90,7 +114,7 @@ export async function fetchWeather(point: GeoPoint, fetchFn: FetchFn): Promise<L
   const params = new URLSearchParams({
     latitude: point.lat.toFixed(4),
     longitude: point.lon.toFixed(4),
-    current: "temperature_2m,wind_speed_10m,wind_direction_10m",
+    current: "temperature_2m,wind_speed_10m,wind_direction_10m,relative_humidity_2m,precipitation,surface_pressure,cloud_cover",
     wind_speed_unit: "ms",
     timezone: "GMT",
   });
@@ -104,5 +128,10 @@ export async function fetchWeather(point: GeoPoint, fetchFn: FetchFn): Promise<L
     windSpeed: Math.round(c.wind_speed_10m * 10) / 10,
     windFrom: Math.round(c.wind_direction_10m),
     observedAt: new Date(utc(c.time)).toISOString(),
+    ...(isFiniteNumber(c.relative_humidity_2m) ? { humidity: Math.round(c.relative_humidity_2m) } : {}),
+    ...(isFiniteNumber(c.precipitation) ? { precipitation: Math.round(c.precipitation * 10) / 10 } : {}),
+    ...(isFiniteNumber(c.surface_pressure) ? { pressure: Math.round(c.surface_pressure) } : {}),
+    ...(isFiniteNumber(c.cloud_cover) ? { cloudCover: Math.round(c.cloud_cover) } : {}),
+    at: { lat: point.lat, lon: point.lon },
   };
 }

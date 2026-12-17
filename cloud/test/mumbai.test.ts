@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { MUMBAI_ZONE_LINKS } from "../../data/mumbai-commute";
 import { MUMBAI_ZONES } from "../../data/mumbai-zones";
-import type { Evaluation, OperationResult, TripStatusResponse } from "../../types/api";
+import type { Evaluation, OperationResult, RouteComparison, TripStatusResponse } from "../../types/api";
 import type { LiveSnapshot, LiveZoneValue } from "../../types/live";
 import { DEMO_CITY, airQualityZone, buildMumbaiCity, cityReading, liveCity, normalizeScenario, readingsByZone, withLive, zoneReading } from "../functions/domain/city";
 import { loadCity } from "../functions/app/context";
 import { resolveCity } from "../functions/domain/city-select";
+import { makeZoneGraph } from "../functions/domain/routing/zone-graph";
 import { MemoryAirRepo } from "../functions/repo/memory";
 import { HttpError } from "../functions/shared/errors";
 import { T0, iso, makeWorld } from "./support";
@@ -228,5 +229,65 @@ describe("Mumbai trips", () => {
     const res = await w.call("POST", "/v1/alerts/evaluate?city=mumbai", { body: { location: { zoneId: "mum-colaba", simulated: true } } });
     expect(res.status).toBe(200);
     expect((res.body as { reading: { zoneId: string; aqi: number } }).reading).toMatchObject({ zoneId: "mum-colaba", aqi: 150 });
+  });
+});
+
+// ---------------------------------------------------------------- routes
+
+/** A shortest path A → B → C with another two-hop way round (A → D → C), so a cleaner route exists. */
+function detour() {
+  const city = buildMumbaiCity();
+  const graph = makeZoneGraph(city, new Map());
+  for (const [a] of MUMBAI_ZONE_LINKS)
+    for (const b of neighbours(a))
+      for (const c of neighbours(b)) {
+        if (c === a || neighbours(a).includes(c)) continue;
+        const path = graph.path(a, c, "distance");
+        if (!path || path.length !== 3 || path[1] !== b) continue;
+        const d = neighbours(a).find((x) => x !== b && neighbours(c).includes(x));
+        if (d) return { from: a, via: b, to: c, around: d };
+      }
+  throw new Error("no detour in the Mumbai graph");
+}
+
+const compare = (w: W, from: string, to: string) => w.call("POST", "/v1/routes/compare", { body: { fromZoneId: from, toZoneId: to, mode: "walk" } });
+const everyZone = (aqi: number, except: Record<string, number | null> = {}) =>
+  MUMBAI_ZONES.flatMap((z) => (z.id in except ? (except[z.id] === null ? [] : [mumbaiZone(z.id, except[z.id]!)]) : [mumbaiZone(z.id, aqi)]));
+
+describe("Mumbai routes", () => {
+  const { from, via, to } = detour();
+
+  it("offers a cleaner Mumbai route that avoids a poor zone", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, everyZone(80, { [via]: 300 })));
+    const res = await compare(w, from, to);
+    expect(res.status).toBe(200);
+    const body = res.body as RouteComparison;
+    const fastest = body.alternatives.find((a) => a.kind === "fastest")!;
+    const cleaner = body.alternatives.find((a) => a.kind === "cleaner")!;
+    expect(fastest.zoneIds).toContain(via);
+    expect(cleaner.zoneIds).not.toContain(via);
+    expect(cleaner.routeAQIScore!).toBeLessThan(fastest.routeAQIScore!);
+  });
+
+  it("answers 503 when a route end has no fresh reading", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, everyZone(80, { [to]: null })));
+    const res = await compare(w, from, to);
+    expect(res.status).toBe(503);
+    expect((res.body as { error: string }).error).toBe("No fresh readings to compare routes");
+  });
+
+  it("never scores an unknown zone as clean", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, everyZone(80, { [via]: null })));
+    const res = await compare(w, from, to);
+    expect(res.status).toBe(200);
+    for (const alt of (res.body as RouteComparison).alternatives) {
+      expect(alt.zoneSummaries.map((z) => z.zoneId)).not.toContain(via);
+      if (alt.kind === "fastest") expect(alt.unknownSeconds).toBeGreaterThan(0);
+    }
+  });
+
+  it("rejects a route between Delhi and Mumbai zones", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, everyZone(80)));
+    expect((await compare(w, "z-cc", from)).status).toBe(400);
   });
 });

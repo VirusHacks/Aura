@@ -32,7 +32,7 @@ export const testConfig: AppConfig = {
   alertRetentionDays: 30,
   routing: "demo-zone-graph",
   push: { sandboxArn: null, productionArn: null },
-  cognito: { userPoolId: "pool", webClientId: "web", iosClientId: "ios", watchClientId: "watch" },
+  cognito: { userPoolId: "pool", webClientId: "web", iosClientId: "ios", watchClientId: "watch", androidClientId: "android" },
   realtime: { httpDomain: "x.appsync-api.us-east-1.amazonaws.com", realtimeDomain: "x.appsync-realtime-api.us-east-1.amazonaws.com", namespace: "aeroscope" },
   webUrl: "https://example.cloudfront.net",
   scenarioMaxAgeHours: 12,

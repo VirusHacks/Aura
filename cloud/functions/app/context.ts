@@ -24,7 +24,7 @@ export interface AppConfig {
   alertRetentionDays: number;
   routing: RoutingProviderId;
   push: { sandboxArn: string | null; productionArn: string | null };
-  cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string } | null;
+  cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string; androidClientId: string } | null;
   realtime: { httpDomain: string; realtimeDomain: string; namespace: string } | null;
   webUrl: string | null;
   /** Dashboard scenario snapshots older than this are ignored in favour of the clock. */
@@ -74,6 +74,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {
           webClientId: env.COGNITO_WEB_CLIENT_ID ?? "",
           iosClientId: env.COGNITO_IOS_CLIENT_ID ?? "",
           watchClientId: env.COGNITO_WATCH_CLIENT_ID ?? "",
+          androidClientId: env.COGNITO_ANDROID_CLIENT_ID ?? "",
         }
       : null,
     realtime: http ? { httpDomain: http, realtimeDomain: env.APPSYNC_REALTIME_DOMAIN ?? "", namespace: env.APPSYNC_NAMESPACE ?? "aeroscope" } : null,

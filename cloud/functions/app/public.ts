@@ -57,7 +57,7 @@ async function clientConfig(_req: ApiRequest, ctx: AppContext) {
     apiVersion: "v1",
     stage: c.stage,
     region: c.region,
-    cognito: c.cognito ?? { userPoolId: "", webClientId: "", iosClientId: "", watchClientId: "" },
+    cognito: c.cognito ?? { userPoolId: "", webClientId: "", iosClientId: "", watchClientId: "", androidClientId: "" },
     realtime: c.realtime,
     routing: c.routing,
     push: Boolean(c.push.sandboxArn || c.push.productionArn),

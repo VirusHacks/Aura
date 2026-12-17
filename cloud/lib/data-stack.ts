@@ -20,6 +20,9 @@ export class DataStack extends Stack {
   readonly webClient: cognito.UserPoolClient;
   readonly iosClient: cognito.UserPoolClient;
   readonly watchClient: cognito.UserPoolClient;
+  readonly androidClient: cognito.UserPoolClient;
+  /** Every app client whose tokens the API accepts (the HTTP API's JWT audience). */
+  readonly apiAudience: string[];
   readonly trips: dynamodb.Table;
   readonly alerts: dynamodb.Table;
   readonly users: dynamodb.Table;
@@ -120,11 +123,15 @@ export class DataStack extends Stack {
     this.iosClient = client("Ios", { userPassword: true, userSrp: true }, 30);
     // Watch: only the pairing custom challenge; its refresh token lives a week.
     this.watchClient = client("Watch", { custom: true }, 7);
+    // Android app: email + password, like the iPhone app (refresh token in the Android Keystore).
+    this.androidClient = client("Android", { userPassword: true, userSrp: true }, 30);
+    this.apiAudience = [this.webClient, this.iosClient, this.watchClient, this.androidClient].map((c) => c.userPoolClientId);
 
     new CfnOutput(this, "UserPoolId", { value: this.userPool.userPoolId });
     new CfnOutput(this, "WebClientId", { value: this.webClient.userPoolClientId });
     new CfnOutput(this, "IosClientId", { value: this.iosClient.userPoolClientId });
     new CfnOutput(this, "WatchClientId", { value: this.watchClient.userPoolClientId });
+    new CfnOutput(this, "AndroidClientId", { value: this.androidClient.userPoolClientId });
     new CfnOutput(this, "AirArchiveBucket", { value: this.airArchive.bucketName });
   }
 }

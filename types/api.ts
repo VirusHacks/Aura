@@ -406,7 +406,7 @@ export interface ClientConfig {
   apiVersion: string;
   stage: string;
   region: string;
-  cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string };
+  cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string; androidClientId: string };
   realtime: { httpDomain: string; realtimeDomain: string; namespace: string } | null;
   routing: RoutingProviderId;
   push: boolean;

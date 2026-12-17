@@ -90,6 +90,7 @@ export class AppStack extends Stack {
       COGNITO_WEB_CLIENT_ID: data.webClient.userPoolClientId,
       COGNITO_IOS_CLIENT_ID: data.iosClient.userPoolClientId,
       COGNITO_WATCH_CLIENT_ID: data.watchClient.userPoolClientId,
+      COGNITO_ANDROID_CLIENT_ID: data.androidClient.userPoolClientId,
       APPSYNC_HTTP_DOMAIN: realtime.httpDns,
       APPSYNC_REALTIME_DOMAIN: realtime.realtimeDns,
       APPSYNC_NAMESPACE: "aeroscope",
@@ -318,7 +319,7 @@ export class AppStack extends Stack {
 
     const jwt = new HttpJwtAuthorizer("Cognito", `https://cognito-idp.${this.region}.amazonaws.com/${data.userPool.userPoolId}`, {
       authorizerName: "cognito",
-      jwtAudience: [data.webClient.userPoolClientId, data.iosClient.userPoolClientId, data.watchClient.userPoolClientId],
+      jwtAudience: data.apiAudience,
     });
     const routes: apigw.HttpRoute[] = [];
     const route = (method: Method, p: string, target: NodejsFunction, authenticated: boolean) =>

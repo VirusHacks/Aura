@@ -293,7 +293,7 @@ describe("public data", () => {
     const w = makeWorld();
     const body = (await w.call("GET", "/v1/client-config", { user: null })).body as Record<string, unknown>;
     expect(JSON.stringify(body)).not.toMatch(/secret|password|apiKey/i);
-    expect(body).toMatchObject({ cognito: { watchClientId: "watch" }, realtime: { namespace: "aeroscope" } });
+    expect(body).toMatchObject({ cognito: { watchClientId: "watch", androidClientId: "android" }, realtime: { namespace: "aeroscope" } });
   });
 });
 

@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { DEMO_DATASET } from "../../../data/demo-zones";
 import type { RoutingProviderId, Scenario } from "../../../types/api";
 import type { ZoneDataset } from "../../../types/air-quality";
-import { type City, buildCity, liveCity, scenarioForClock, withLive, DEFAULT_PRESET } from "../domain/city";
+import { type City, buildCity, buildMumbaiCity, liveCity, scenarioForClock, withLive, DEFAULT_PRESET } from "../domain/city";
 import type { RoutingProvider } from "../domain/routing/types";
 import type { CityId } from "../../../lib/cities/registry";
 import type { AirRepo, AlertsRepo, CityRepo, IdempotencyRepo, PairingRepo, TripsRepo, UsersRepo } from "../repo/types";
@@ -94,7 +94,15 @@ export const defaultIds = { clock: () => new Date(), newId: () => randomUUID(), 
 
 let cityCache: { dataset: ZoneDataset; city: City } | null = null;
 
-export async function loadCity(ctx: AppContext): Promise<City> {
+let mumbaiCity: City | null = null;
+
+/**
+ * The city with its freshest usable live data. Delhi: zone table (or bundled
+ * demo dataset), live values when fresh, else the scenario model. Mumbai: live
+ * values only; with no fresh snapshot its zones have no reading.
+ */
+export async function loadCity(ctx: AppContext, cityId: CityId = "delhi"): Promise<City> {
+  if (cityId === "mumbai") return loadMumbai(ctx);
   let dataset: ZoneDataset | null = null;
   try {
     dataset = await ctx.city.loadDataset();
@@ -110,6 +118,22 @@ export async function loadCity(ctx: AppContext): Promise<City> {
   } catch (err) {
     ctx.log.warn("Live snapshot unavailable; using the scenario model", { error: (err as Error).name });
     return cityCache.city;
+  }
+}
+
+async function loadMumbai(ctx: AppContext): Promise<City> {
+  mumbaiCity ??= buildMumbaiCity();
+  if (!ctx.airFor) return mumbaiCity;
+  try {
+    const snapshot = await ctx.airFor("mumbai").latest();
+    if (snapshot && snapshot.city !== "mumbai") {
+      ctx.log.warn("Mumbai store returned another city's snapshot; ignoring it", { city: snapshot.city });
+      return withLive(mumbaiCity, null);
+    }
+    return withLive(mumbaiCity, liveCity(snapshot, ctx.clock()));
+  } catch (err) {
+    ctx.log.warn("Mumbai live snapshot unavailable; zones have no reading", { error: (err as Error).name });
+    return mumbaiCity;
   }
 }
 

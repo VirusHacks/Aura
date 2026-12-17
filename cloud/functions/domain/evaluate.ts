@@ -22,7 +22,7 @@ export function resolveLocation(city: City, location: LocationPayload): ZoneMatc
     if (result.inside) return result.match;
     if (!location.simulated || (!location.world && !location.zoneId)) {
       const { nearestZoneName: name, distanceKm: km } = result;
-      outsideCoverage(`Outside Delhi coverage${name ? ` (nearest: ${name}, ${Math.round(km ?? 0)} km)` : ""}`);
+      outsideCoverage(`Outside ${city.name} coverage${name ? ` (nearest: ${name}, ${Math.round(km ?? 0)} km)` : ""}`);
     }
   }
   if (location.world) {

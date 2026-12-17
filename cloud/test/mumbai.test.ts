@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { MUMBAI_ZONES } from "../../data/mumbai-zones";
 import type { LiveSnapshot, LiveZoneValue } from "../../types/live";
 import { DEMO_CITY, airQualityZone, buildMumbaiCity, cityReading, liveCity, normalizeScenario, readingsByZone, withLive, zoneReading } from "../functions/domain/city";
-import { T0 } from "./support";
+import { loadCity } from "../functions/app/context";
+import { resolveCity } from "../functions/domain/city-select";
+import { MemoryAirRepo } from "../functions/repo/memory";
+import { HttpError } from "../functions/shared/errors";
+import { T0, makeWorld } from "./support";
 
 // ---------------------------------------------------------------- helpers
 
@@ -75,5 +79,50 @@ describe("live-only city model", () => {
     const cc = DEMO_CITY.byId.get("z-cc")!;
     expect(cityReading(DEMO_CITY, cc, scenario)).toEqual(zoneReading(cc, scenario, DEMO_CITY.dataset.provenance, null));
     expect(DEMO_CITY).toMatchObject({ id: "delhi", liveOnly: false });
+  });
+});
+
+describe("choosing the city", () => {
+  it("picks the city from an explicit id, zone ids, then GPS, else Delhi", () => {
+    expect(resolveCity({ explicit: "mumbai" })).toBe("mumbai");
+    expect(resolveCity({ zoneIds: ["mum-colaba"] })).toBe("mumbai");
+    expect(resolveCity({ zoneIds: [null, undefined, "z-cc"] })).toBe("delhi");
+    expect(resolveCity({ geo: { lat: 19.07, lon: 72.87 } })).toBe("mumbai");
+    expect(resolveCity({ geo: { lat: 28.63, lon: 77.21 } })).toBe("delhi");
+    expect(resolveCity({ geo: { lat: 12.97, lon: 77.59 } })).toBe("mumbai"); // Bengaluru: nearer Mumbai's zones
+    expect(resolveCity({})).toBe("delhi");
+  });
+
+  it("rejects zones from two cities and unknown cities", () => {
+    const status = (f: () => unknown) => {
+      try {
+        f();
+      } catch (e) {
+        return e instanceof HttpError ? e.status : -1;
+      }
+      return 0;
+    };
+    expect(status(() => resolveCity({ zoneIds: ["z-cc", "mum-colaba"] }))).toBe(400);
+    expect(status(() => resolveCity({ explicit: "delhi", zoneIds: ["mum-colaba"] }))).toBe(400);
+    expect(status(() => resolveCity({ explicit: "pune" }))).toBe(400);
+  });
+
+  it("loads Mumbai from its own store and ignores another city's snapshot", async () => {
+    const w = makeWorld();
+    w.ctx.airFor = () => new MemoryAirRepo(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 150)], "delhi"));
+    expect((await loadCity(w.ctx, "mumbai")).live).toBeNull();
+
+    w.ctx.airFor = (city) => new MemoryAirRepo(city === "mumbai" ? mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 150)]) : null);
+    const c = await loadCity(w.ctx, "mumbai");
+    expect(c.id).toBe("mumbai");
+    expect(c.live?.byZone.get("mum-colaba")?.aqi).toBe(150);
+    expect((await loadCity(w.ctx)).id).toBe("delhi");
+  });
+
+  it("loads Mumbai with no reading when there is no air store", async () => {
+    const w = makeWorld();
+    const c = await loadCity(w.ctx, "mumbai");
+    expect(c.live).toBeNull();
+    expect(c.liveOnly).toBe(true);
   });
 });

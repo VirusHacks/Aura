@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router";
-import { Map as MapIcon, Route, Settings, Wind } from "lucide-react-native";
+import { Box, Map as MapIcon, Route, Settings, Wind } from "lucide-react-native";
 import { font } from "@/theme/tokens";
 import { useTheme } from "@/theme/useTheme";
 
@@ -17,6 +17,7 @@ export default function TabLayout() {
     >
       <Tabs.Screen name="index" options={{ title: "Air", tabBarIcon: ({ color, size }) => <Wind color={color} size={size} /> }} />
       <Tabs.Screen name="map" options={{ title: "Map", tabBarIcon: ({ color, size }) => <MapIcon color={color} size={size} /> }} />
+      <Tabs.Screen name="city3d" options={{ title: "3D", tabBarIcon: ({ color, size }) => <Box color={color} size={size} /> }} />
       <Tabs.Screen name="commute" options={{ title: "Commute", tabBarIcon: ({ color, size }) => <Route color={color} size={size} /> }} />
       <Tabs.Screen name="settings" options={{ title: "Settings", tabBarIcon: ({ color, size }) => <Settings color={color} size={size} /> }} />
     </Tabs>

@@ -18,7 +18,7 @@ import { SettingRow, Toggle } from "@/ui/SettingRow";
 import { Txt } from "@/ui/Txt";
 import type { Appearance } from "@/store/settings";
 
-const WEBSITE = "https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws";
+const WEBSITE = (Constants.expoConfig?.extra?.webUrl as string | undefined) ?? "https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws";
 const THRESHOLDS: { value: AlertPreferences["threshold"]; label: string }[] = [
   { value: "Moderate", label: "Moderate" },
   { value: "Poor", label: "Poor" },
@@ -133,12 +133,19 @@ export default function SettingsTab() {
         <Txt tone="ink2" style={{ marginTop: 8 }}>
           Readings come from CPCB / DPCC monitoring stations and OpenAQ, with the CAMS atmospheric model where no station is near. Every value says how it was obtained: OBSERVED, ESTIMATED, MODELLED, CACHED or UNAVAILABLE. A zone without data is never shown as clean air.
         </Txt>
-        <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(WEBSITE)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 12 }}>
-          <Txt variant="label" tone="accent">
-            Open the 3D map on the web
-          </Txt>
-          <ExternalLink size={14} color={t.accent} />
-        </Pressable>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18, marginTop: 12 }}>
+          <Pressable accessibilityRole="button" onPress={() => router.navigate("/city3d")}>
+            <Txt variant="label" tone="accent">
+              See the city in 3D
+            </Txt>
+          </Pressable>
+          <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(WEBSITE)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <Txt variant="label" tone="accent">
+              Aura on the web
+            </Txt>
+            <ExternalLink size={14} color={t.accent} />
+          </Pressable>
+        </View>
       </Card>
 
       {(__DEV__ || apiOverride) && (

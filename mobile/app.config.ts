@@ -3,6 +3,8 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
 
 /** Production API (ap-south-1). Override with EXPO_PUBLIC_API_URL, e.g. http://10.0.2.2:8787 for the local dev server. */
 export const DEFAULT_API_URL = "https://orhskhz6q9.execute-api.ap-south-1.amazonaws.com";
+/** The website, whose 3D map the 3D tab shows. The API's client-config can point elsewhere (e.g. a local website). */
+export const DEFAULT_WEB_URL = "https://bmad7lp4cp7i3yxud5igrpmmlm0oosbf.lambda-url.ap-south-1.on.aws";
 
 // Firebase Cloud Messaging is configured per developer (see README). Without the
 // file the app still builds and runs, with push notifications off.
@@ -50,6 +52,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   experiments: { typedRoutes: true, reactCompiler: true },
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_API_URL,
+    webUrl: process.env.EXPO_PUBLIC_WEB_URL ?? DEFAULT_WEB_URL,
     pushConfigured: Boolean(googleServicesFile),
   },
 });

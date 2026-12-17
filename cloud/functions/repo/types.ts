@@ -51,7 +51,7 @@ export interface AlertsRepo {
 export interface DeviceRecord {
   userId: string;
   deviceId: string;
-  platform: "watchOS" | "iOS";
+  platform: "watchOS" | "iOS" | "android";
   environment: "sandbox" | "production";
   bundleId: string | null;
   /** Stored for endpoint updates; never returned by the API or logged. */

@@ -41,13 +41,18 @@ async function putPreferences(req: ApiRequest & { user: AuthUser }, ctx: AppCont
 async function registerDevice(req: ApiRequest & { user: AuthUser }, ctx: AppContext) {
   const body = v.object(req.body);
   const deviceId = v.id(req.params.deviceId, "deviceId");
-  if (typeof body.token !== "string" || !/^[0-9a-f]{16,200}$/i.test(body.token)) badRequest("token must be the hex APNs device token");
-  const platform = v.oneOf(body.platform, ["watchOS", "iOS"] as const, "platform");
-  const environment = v.optionalOneOf(body.environment, ["sandbox", "production"] as const, "sandbox");
+  const platform = v.oneOf(body.platform, ["watchOS", "iOS", "android"] as const, "platform");
+  const android = platform === "android";
+  // APNs tokens are hex; FCM registration tokens are URL-safe text with a ':' separator.
+  if (android ? typeof body.token !== "string" || !/^[A-Za-z0-9_:-]{32,4096}$/.test(body.token) : typeof body.token !== "string" || !/^[0-9a-f]{16,200}$/i.test(body.token)) {
+    badRequest(android ? "token must be the FCM registration token" : "token must be the hex APNs device token");
+  }
+  // FCM has no sandbox: Android devices are always production.
+  const environment = android ? "production" : v.optionalOneOf(body.environment, ["sandbox", "production"] as const, "sandbox");
   const users = need(ctx.users, "users");
   const existing = (await users.listDevices(req.user.userId)).find((d) => d.deviceId === deviceId);
-  const token = (body.token as string).toLowerCase();
-  const platformArn = environment === "production" ? ctx.config.push.productionArn : ctx.config.push.sandboxArn;
+  const token = android ? (body.token as string) : (body.token as string).toLowerCase();
+  const platformArn = android ? ctx.config.push.fcmArn : environment === "production" ? ctx.config.push.productionArn : ctx.config.push.sandboxArn;
 
   let endpointArn: string | null = null;
   let tokenStatus: DeviceRecord["tokenStatus"] = "push-not-configured";

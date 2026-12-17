@@ -24,6 +24,7 @@
         "routing": "amazon-location",
         "apnsPlatformArnSandbox": "",
         "apnsPlatformArnProduction": "",
+        "fcmPlatformArn": "",
         "alarmEmail": "",
         "assetsBucket": "aeroscope-assets-{account}-ap-south-1",
         "logRetentionDays": 14,

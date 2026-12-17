@@ -360,7 +360,7 @@ export interface AlertPreferences {
 
 export interface DeviceRegistrationRequest {
   token: string;
-  platform: "watchOS" | "iOS";
+  platform: "watchOS" | "iOS" | "android";
   environment: "sandbox" | "production";
   bundleId?: string;
 }
@@ -371,7 +371,7 @@ export type DeviceTokenStatus = "active" | "invalid" | "push-not-configured";
 export interface DeviceRegistration {
   userId: string;
   deviceId: string;
-  platform: "watchOS" | "iOS";
+  platform: "watchOS" | "iOS" | "android";
   endpointId: string | null;
   tokenStatus: DeviceTokenStatus;
   updatedAt: string;

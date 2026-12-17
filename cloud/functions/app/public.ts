@@ -43,7 +43,7 @@ async function health(_req: ApiRequest, ctx: AppContext) {
     stage: ctx.config.stage,
     provenance: city.live ? "verified" : city.dataset.provenance,
     scenario: labelled(city, await activeScenario(ctx, now)),
-    push: Boolean(ctx.config.push.sandboxArn || ctx.config.push.productionArn),
+    push: Boolean(ctx.config.push.sandboxArn || ctx.config.push.productionArn || ctx.config.push.fcmArn),
     realtime: Boolean(ctx.config.realtime),
     routing: ctx.config.routing,
   };
@@ -60,7 +60,7 @@ async function clientConfig(_req: ApiRequest, ctx: AppContext) {
     cognito: c.cognito ?? { userPoolId: "", webClientId: "", iosClientId: "", watchClientId: "", androidClientId: "" },
     realtime: c.realtime,
     routing: c.routing,
-    push: Boolean(c.push.sandboxArn || c.push.productionArn),
+    push: Boolean(c.push.sandboxArn || c.push.productionArn || c.push.fcmArn),
     webUrl: c.webUrl,
   };
   return ok(body);

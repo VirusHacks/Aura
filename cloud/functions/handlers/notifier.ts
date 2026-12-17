@@ -1,5 +1,5 @@
 /**
- * EventBridge `AeroScope.AlertCreated` → APNs through SNS.
+ * EventBridge `AeroScope.AlertCreated` → APNs (watch, iPhone) or FCM (Android) through SNS.
  *
  * Idempotent per alert and device: a delivery record is written with a
  * conditional put before sending, so a redelivered event sends nothing twice.
@@ -41,7 +41,7 @@ export function makeNotifier(deps: { users: UsersRepo; alerts: AlertsRepo; push:
         continue;
       }
       metric("PushAttempts", 1, { Platform: device.platform });
-      const result = await deps.push.send(device.endpointArn, device.environment, alert);
+      const result = await deps.push.send(device.endpointArn, { platform: device.platform, environment: device.environment }, alert);
       await deps.alerts.updateDelivery(userId, alert.id, device.deviceId, result.ok ? "sent" : result.disabled ? "endpoint-disabled" : "failed", result.ok ? result.messageId : result.reason);
       if (result.ok) {
         sent++;
@@ -58,7 +58,7 @@ export function makeNotifier(deps: { users: UsersRepo; alerts: AlertsRepo; push:
 
 let notifier: ReturnType<typeof makeNotifier> | null = null;
 async function handleOne(event: EventBridgeEvent<string, DomainEventDetail<{ alert: PollutionAlert }>>) {
-  const pushConfigured = Boolean(process.env.APNS_PLATFORM_ARN_SANDBOX || process.env.APNS_PLATFORM_ARN_PRODUCTION);
+  const pushConfigured = Boolean(process.env.APNS_PLATFORM_ARN_SANDBOX || process.env.APNS_PLATFORM_ARN_PRODUCTION || process.env.FCM_PLATFORM_ARN);
   notifier ??= makeNotifier({
     users: new DynamoUsersRepo(process.env.USERS_TABLE!),
     alerts: new DynamoAlertsRepo(process.env.ALERTS_TABLE!),

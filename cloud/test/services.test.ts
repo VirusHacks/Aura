@@ -11,7 +11,7 @@ import { makeNotifier } from "../functions/handlers/notifier";
 import { makeRealtimeHandler } from "../functions/handlers/realtime-publisher";
 import { MemoryAlertsRepo, MemoryPairingRepo, MemoryUsersRepo } from "../functions/repo/memory";
 import type { DeviceRecord } from "../functions/repo/types";
-import { apnsPayload, type PushSender } from "../functions/services/push";
+import { SnsPushSender, apnsPayload, fcmPayload, type PushSender } from "../functions/services/push";
 import { userChannel } from "../functions/services/realtime";
 import "./support";
 
@@ -88,6 +88,39 @@ describe("notifier", () => {
     const push: PushSender = { ensureEndpoint: vi.fn(), send: vi.fn() };
     await makeNotifier({ users: users2, alerts: alerts2, push })(alertEvent());
     expect(push.send).not.toHaveBeenCalled();
+  });
+
+  it("sends Android devices through FCM and Apple devices through APNs", async () => {
+    const users = new MemoryUsersRepo();
+    const alerts = new MemoryAlertsRepo();
+    await users.putDevice(device());
+    await users.putDevice(device({ deviceId: "pixel-1", platform: "android", environment: "production", token: "fcm-token", endpointArn: "arn:aws:sns:ap-south-1:123456789012:endpoint/GCM/aura/xyz" }));
+    const send = vi.fn(async () => ({ ok: true as const, messageId: "m" }));
+    expect(await makeNotifier({ users, alerts, push: { ensureEndpoint: vi.fn(), send } })(alertEvent())).toEqual({ sent: 2 });
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("/GCM/"), { platform: "android", environment: "production" }, alert);
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("/APNS_SANDBOX/"), { platform: "watchOS", environment: "sandbox" }, alert);
+  });
+
+  it("builds an FCM v1 message on the app's alert channel, with no coordinates", () => {
+    const m = fcmPayload(alert).fcmV1Message.message;
+    expect(m.notification).toEqual({ title: "Poor air here", body: `${alert.zoneName} · AQI ${alert.aqi}${alert.isDemo ? " · DEMO" : ""}` });
+    expect(m.android).toMatchObject({ priority: "high", notification: { channel_id: "air-alerts" } });
+    expect(m.data).toMatchObject({ alertId: alert.id, zoneId: alert.zoneId, aqi: String(alert.aqi) });
+    expect(Object.values(m.data).every((v) => typeof v === "string")).toBe(true); // FCM data values must be strings
+    expect(JSON.stringify(m)).not.toMatch(/"lat"|"lon"|latitude|longitude/);
+  });
+
+  it("publishes to SNS under the GCM key for Android and the APNs key for Apple", async () => {
+    const inputs: { Message?: string; MessageAttributes?: Record<string, unknown> }[] = [];
+    const client = { send: vi.fn(async (cmd: { input: (typeof inputs)[number] }) => (inputs.push(cmd.input), { MessageId: "m" })) };
+    const sender = new SnsPushSender(client as never);
+    await sender.send("arn:gcm", { platform: "android", environment: "production" }, alert);
+    await sender.send("arn:apns", { platform: "iOS", environment: "production" }, alert);
+    const [android, ios] = inputs.map((i) => JSON.parse(i.Message!));
+    expect(Object.keys(android)).toEqual(["default", "GCM"]);
+    expect(JSON.parse(android.GCM).fcmV1Message.message.notification.title).toBe("Poor air here");
+    expect(inputs[0].MessageAttributes).toBeUndefined();
+    expect(Object.keys(ios)).toEqual(["default", "APNS"]);
   });
 
   it("puts no coordinates in the push text", () => {

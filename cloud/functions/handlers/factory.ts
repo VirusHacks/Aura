@@ -57,7 +57,7 @@ export function contextFromEnv(env: NodeJS.ProcessEnv = process.env): AppContext
     events: bus ? new EventBridgePublisher(bus) : new MemoryEventPublisher(),
     routing: (city, aqi) => location ?? new ZoneGraphRoutingProvider(city, aqi),
     fallbackRouting: (city, aqi) => new ZoneGraphRoutingProvider(city, aqi),
-    push: config.push.sandboxArn || config.push.productionArn ? new SnsPushSender() : undefined,
+    push: config.push.sandboxArn || config.push.productionArn || config.push.fcmArn ? new SnsPushSender() : undefined,
     ...defaultIds,
   };
 }

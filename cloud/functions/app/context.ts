@@ -23,7 +23,7 @@ export interface AppConfig {
   locationRetentionDays: number;
   alertRetentionDays: number;
   routing: RoutingProviderId;
-  push: { sandboxArn: string | null; productionArn: string | null };
+  push: { sandboxArn: string | null; productionArn: string | null; fcmArn: string | null };
   cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string; androidClientId: string } | null;
   realtime: { httpDomain: string; realtimeDomain: string; namespace: string } | null;
   webUrl: string | null;
@@ -67,7 +67,7 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {
     locationRetentionDays: Number(env.LOCATION_RETENTION_DAYS ?? 30),
     alertRetentionDays: Number(env.ALERT_RETENTION_DAYS ?? 30),
     routing: env.ROUTING_PROVIDER === "amazon-location" ? "amazon-location" : "demo-zone-graph",
-    push: { sandboxArn: str(env.APNS_PLATFORM_ARN_SANDBOX), productionArn: str(env.APNS_PLATFORM_ARN_PRODUCTION) },
+    push: { sandboxArn: str(env.APNS_PLATFORM_ARN_SANDBOX), productionArn: str(env.APNS_PLATFORM_ARN_PRODUCTION), fcmArn: str(env.FCM_PLATFORM_ARN) },
     cognito: pool
       ? {
           userPoolId: pool,

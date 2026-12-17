@@ -15,6 +15,7 @@ const config: StageConfig = {
   routing: "demo-zone-graph",
   apnsPlatformArnSandbox: "",
   apnsPlatformArnProduction: "",
+  fcmPlatformArn: "",
   alarmEmail: "",
   assetsBucket: "assets",
   logRetentionDays: 7,

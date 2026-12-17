@@ -17,6 +17,8 @@ export interface StageConfig {
   routing: "amazon-location" | "demo-zone-graph";
   apnsPlatformArnSandbox: string;
   apnsPlatformArnProduction: string;
+  /** SNS platform application for Firebase Cloud Messaging (Android app); see cloud/README.md. */
+  fcmPlatformArn: string;
   alarmEmail: string;
   /** Existing S3 bucket that receives Lambda bundles and templates (no CDK bootstrap needed). */
   assetsBucket: string;
@@ -57,6 +59,7 @@ export function stageConfig(app: App): StageConfig {
     routing: raw.routing === "amazon-location" ? "amazon-location" : "demo-zone-graph",
     apnsPlatformArnSandbox: raw.apnsPlatformArnSandbox ?? "",
     apnsPlatformArnProduction: raw.apnsPlatformArnProduction ?? "",
+    fcmPlatformArn: raw.fcmPlatformArn ?? "",
     alarmEmail: raw.alarmEmail ?? "",
     assetsBucket: raw.assetsBucket!,
     logRetentionDays: raw.logRetentionDays ?? 14,

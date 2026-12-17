@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MUMBAI_ZONE_LINKS } from "../../data/mumbai-commute";
 import { MUMBAI_ZONES } from "../../data/mumbai-zones";
-import type { Evaluation, OperationResult, RouteComparison, TripStatusResponse } from "../../types/api";
+import type { AirQualityZonesResponse, CurrentReadingResponse, Evaluation, OperationResult, RouteComparison, TripStatusResponse } from "../../types/api";
 import type { LiveSnapshot, LiveZoneValue } from "../../types/live";
 import { DEMO_CITY, airQualityZone, buildMumbaiCity, cityReading, liveCity, normalizeScenario, readingsByZone, withLive, zoneReading } from "../functions/domain/city";
 import { loadCity } from "../functions/app/context";
@@ -289,5 +289,67 @@ describe("Mumbai routes", () => {
   it("rejects a route between Delhi and Mumbai zones", async () => {
     const w = mumbaiWorld(mumbaiSnapshot(T0, everyZone(80)));
     expect((await compare(w, "z-cc", from)).status).toBe(400);
+  });
+});
+
+// ---------------------------------------------------------------- public reads
+
+describe("Mumbai public reads", () => {
+  it("lists Mumbai zones with live values and UNAVAILABLE where there are none", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 150)]));
+    const res = await w.call("GET", "/v1/air-quality/zones?city=mumbai", { user: null });
+    expect(res.status).toBe(200);
+    const body = res.body as AirQualityZonesResponse;
+    expect(body.zones).toHaveLength(51);
+    expect(body.zones.find((z) => z.zoneId === "mum-colaba")).toMatchObject({ aqi: 150, source: "LIVE", isDemo: false });
+    expect(body.zones.find((z) => z.zoneId === "mum-fort")).toMatchObject({ aqi: null, source: "UNAVAILABLE", isDemo: false });
+    expect(body.sourceLabel).toMatch(/Live pipeline/);
+
+    const one = await w.call("GET", "/v1/air-quality/zones/mum-fort?city=mumbai", { user: null });
+    expect(one.body).toMatchObject({ zone: { zoneId: "mum-fort", source: "UNAVAILABLE" } });
+  });
+
+  it("serves Mumbai's zones and links on /v1/city?city=mumbai", async () => {
+    const w = mumbaiWorld(null);
+    const body = (await w.call("GET", "/v1/city?city=mumbai", { user: null })).body as { dataset: { zones: unknown[]; links: unknown } };
+    expect(body.dataset.zones).toHaveLength(51);
+    expect(body.dataset.links).toEqual(MUMBAI_ZONE_LINKS);
+  });
+
+  it("answers Mumbai's current reading at a GPS fix", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 150)]));
+    const { lat, lon } = anchorOf("mum-colaba");
+    const body = (await w.call("GET", `/v1/air-quality/current?city=mumbai&lat=${lat}&lon=${lon}`, { user: null })).body as CurrentReadingResponse;
+    expect(body.match.zoneId).toBe("mum-colaba");
+    expect(body.reading?.aqi).toBe(150);
+
+    const { lat: fLat, lon: fLon } = anchorOf("mum-fort");
+    const none = (await w.call("GET", `/v1/air-quality/current?city=mumbai&lat=${fLat}&lon=${fLon}`, { user: null })).body as CurrentReadingResponse;
+    expect(none.reading).toBeNull();
+    expect(none.scenario.label).toBe("Live air quality · 15:00 IST");
+  });
+
+  it("rejects an unknown city", async () => {
+    const w = mumbaiWorld(null);
+    const res = await w.call("GET", "/v1/air-quality/zones?city=pune", { user: null });
+    expect(res.status).toBe(400);
+  });
+
+  it("keeps Delhi's responses when no city is given", async () => {
+    const w = mumbaiWorld(null);
+    const plain = await w.call("GET", "/v1/air-quality/zones", { user: null });
+    const delhi = await w.call("GET", "/v1/air-quality/zones?city=delhi", { user: null });
+    expect(delhi.body).toEqual(plain.body);
+    expect((plain.body as AirQualityZonesResponse).zones[0].zoneId).toMatch(/^z-/);
+  });
+
+  it("runs Mumbai without an air store", async () => {
+    const w = makeWorld();
+    const zones = (await w.call("GET", "/v1/air-quality/zones?city=mumbai", { user: null })).body as AirQualityZonesResponse;
+    expect(zones.zones.every((z) => z.source === "UNAVAILABLE")).toBe(true);
+    expect(zones.scenario.label).toBe("No fresh reading for this area");
+    const res = await startTrip(w, { origin: { geo: anchorOf("mum-colaba"), simulated: false } });
+    expect(res.status).toBe(201);
+    expect((res.body as Started).evaluation.suppression).toBe("stale-data");
   });
 });

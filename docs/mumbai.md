@@ -103,8 +103,39 @@ OpenAQ), and all 51 zones had station-based values.
     `snapshots/{city}/YYYY/…`.
   - Metrics: Delhi keeps its dimensionless metrics, so existing alarms and the
     dashboard are untouched. Other cities add a `City` dimension.
-  - The public API takes `?city=` and validates it the same way.
+  - The public API takes `?city=` and validates it the same way. That covers
+    `/v1/air/live`, `/v1/air/history`, `/v1/city`, `/v1/air-quality/zones`,
+    `/v1/air-quality/zones/{id}` and `/v1/air-quality/current`.
   - Tests: `cloud/test/live.test.ts`, "city-scoped live data".
+- **Trips, alerts and cleaner routes in Mumbai** (see section 3a).
+
+## 3a. Commute features in Mumbai
+
+Trips, "poor air ahead" alerts and cleaner-route comparison work in Mumbai as
+they do in Delhi, from live data only.
+
+- **Which city a trip is in.** The city is set when the trip starts, from (in
+  order) an explicit `city`, the zone ids sent, then the GPS fix. A trip started
+  with none of these takes its city from its first position. After that the city
+  never changes: a Delhi fix on a Mumbai trip is "Outside Mumbai coverage".
+  Zones from two cities in one request are a 400. Trip status carries `city`.
+- **No fresh reading.** Mumbai has no scenario model. When its snapshot is more
+  than 2 hours old, or a zone has no value:
+  - the trip keeps running and positions are still matched to zones;
+  - the evaluation has `reading: null` and suppression `stale-data`, and no
+    alert or look-ahead alert is raised (apps show "No fresh reading for this
+    area");
+  - that time does not count toward exposure;
+  - zone lists show the zone as `UNAVAILABLE` with `aqi: null`, never as clean.
+- **Routes.** Mumbai's zone neighbours are generated from the land-only Voronoi
+  zone map (`scripts/mumbai/build-commute.ts` writes `data/mumbai-commute.ts`):
+  51 zones, 113 links, all connected over land. Route comparison answers 503
+  "No fresh readings to compare routes" when either end has no reading. The
+  cleaner route avoids zones without a reading, and time spent in them is
+  reported as `unknownSeconds`, never scored as clean.
+- **Local development.** `cd cloud && npm run dev` now ingests live data for
+  every city.
+- Tests: `cloud/test/mumbai.test.ts` and `lib/cities/mumbai-commute.test.ts`.
 - **Adding a city:**
   1. Add it to the registry.
   2. Add a `CityConfig`.
@@ -166,8 +197,8 @@ relying on it.
 
 ## 6. Known gaps
 
-- **Not deployed:** the city-aware Lambda and API are written and tested, but deploying
-  is a separate decision. CloudWatch alarms watch only Delhi's dimensionless metrics.
+- **Not deployed:** the city-aware Lambda and API, including Mumbai trips, alerts
+  and routes, are written and tested, but deploying is a separate decision. CloudWatch alarms watch only Delhi's dimensionless metrics.
   Add `City=mumbai` alarms if Mumbai needs paging.
 - **No what-if scenarios:** Mumbai has Live, History and Demo, but not Delhi-style
   what-if scenarios.

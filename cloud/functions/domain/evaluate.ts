@@ -6,7 +6,7 @@ import { locateGeo, locateWorld } from "../../../lib/geo";
 import type { AlertPreferences, LocationPayload, Scenario, SuppressionReason, ZoneMatch, ZoneReadingV1 } from "../../../types/api";
 import { badRequest, outsideCoverage } from "../shared/errors";
 import { type AlertDecision, type AlertHistoryEntry, evaluateAlert } from "./alerts";
-import { type City, zoneReading } from "./city";
+import { type City, cityReading } from "./city";
 import type { TripRecord } from "./trips";
 
 /**
@@ -41,7 +41,8 @@ export function resolveLocation(city: City, location: LocationPayload): ZoneMatc
 
 export interface PositionEvaluation {
   match: ZoneMatch;
-  reading: ZoneReadingV1;
+  /** Null when the zone has no fresh reading (live-only city); the decision is then stale-data. */
+  reading: ZoneReadingV1 | null;
   upcoming: ZoneReadingV1 | null;
   decision: AlertDecision;
 }
@@ -59,15 +60,15 @@ export function evaluatePosition(input: {
   const { city, scenario } = input;
   const match = resolveLocation(city, input.location);
   const zone = city.byId.get(match.zoneId)!;
-  const reading = zoneReading(zone, scenario, city.dataset.provenance, city.live);
+  const reading = cityReading(city, zone, scenario);
   const planned = input.trip?.plannedZoneIds ?? [];
   const i = planned.indexOf(zone.id);
   const nextZone = i >= 0 && i + 1 < planned.length ? city.byId.get(planned[i + 1]) : undefined;
-  const upcoming = nextZone ? zoneReading(nextZone, scenario, city.dataset.provenance, city.live) : null;
-  const decision = evaluateAlert(
-    { reading, dataAsOf: input.dataAsOf, upcoming, tripPhase: input.trip?.phase ?? null, history: input.history, now: input.now },
-    input.prefs,
-  );
+  const upcoming = nextZone ? cityReading(city, nextZone, scenario) : null;
+  // No fresh reading: never alert, and say why (clients show "No fresh reading for this area").
+  const decision: AlertDecision = reading
+    ? evaluateAlert({ reading, dataAsOf: input.dataAsOf, upcoming, tripPhase: input.trip?.phase ?? null, history: input.history, now: input.now }, input.prefs)
+    : { suppress: "stale-data" };
   return { match, reading, upcoming, decision };
 }
 

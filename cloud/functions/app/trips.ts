@@ -19,7 +19,8 @@ import { DEFAULT_PREFERENCES, buildAlert, categoryRank, effectiveThresholdAqi, h
 import { readingsLabel, withLabel } from "../domain/city";
 import { evaluatePosition, suppressionOf } from "../domain/evaluate";
 import { makeZoneGraph } from "../domain/routing/zone-graph";
-import { type TripCommand, type TripRecord, newTrip, recordSample, toStatus, transition } from "../domain/trips";
+import { resolveCity } from "../domain/city-select";
+import { type TripCommand, type TripRecord, newTrip, recordSample, toStatus, transition, tripCity } from "../domain/trips";
 import { badRequest, conflict, isConditionalFailure, notFound } from "../shared/errors";
 import { metric } from "../shared/log";
 import * as v from "../shared/validation";
@@ -83,7 +84,9 @@ async function applyPosition(
 ): Promise<PositionResult> {
   const alertsRepo = need(ctx.alerts, "alerts");
   const now = ctx.clock();
-  const city = await loadCity(ctx);
+  // A trip started without any hint takes its city from its first position; after that it never changes.
+  const cityId = trip.city === null ? resolveCity({ zoneIds: [location.zoneId], geo: location.geo }) : tripCity(trip);
+  const city = await loadCity(ctx, cityId);
   const scenario = await activeScenario(ctx, now);
   const prefs = await preferencesFor(ctx, user.userId);
   // On an optimistic-lock retry, this request's own new alert is already stored;
@@ -135,7 +138,7 @@ async function applyPosition(
   // Upward crossing of the user's threshold (for analytics and the dashboard's zone highlight).
   const threshold = effectiveThresholdAqi(prefs);
   const previousAqi = trip.lastEvaluation?.reading?.aqi ?? null;
-  if (pe.reading.aqi >= threshold && (previousAqi === null || previousAqi < threshold)) {
+  if (pe.reading && pe.reading.aqi >= threshold && (previousAqi === null || previousAqi < threshold)) {
     events.push(
       domainEvent(DOMAIN_EVENTS.AirQualityThresholdCrossed, {
         ...base,
@@ -157,11 +160,12 @@ async function applyPosition(
   const keepPosition = prefs.locationConsent !== false;
   const folded = recordSample(
     trip,
-    { at, zoneId: pe.match.zoneId, zoneName: pe.match.zoneName, aqi: pe.reading.aqi, world: pe.match.world, simulated: location.simulated },
+    { at, zoneId: pe.match.zoneId, zoneName: pe.match.zoneName, aqi: pe.reading?.aqi ?? null, world: pe.match.world, simulated: location.simulated },
     keepPosition,
   );
   const next: TripRecord = {
     ...folded.trip,
+    ...(trip.city === null ? { city: cityId } : {}),
     alertCount: trip.alertCount + (alert ? 1 : 0),
     lastEvaluation: evaluation,
     lastEvaluationSource: source,
@@ -174,7 +178,14 @@ async function applyPosition(
       domainEvent(DOMAIN_EVENTS.TripZoneChanged, {
         ...base,
         zoneId: pe.match.zoneId,
-        payload: { fromZoneId: folded.previousZoneId, toZoneId: pe.match.zoneId, zoneName: pe.match.zoneName, aqi: pe.reading.aqi, category: pe.reading.category, isDemo: pe.reading.simulated },
+        payload: {
+          fromZoneId: folded.previousZoneId,
+          toZoneId: pe.match.zoneId,
+          zoneName: pe.match.zoneName,
+          aqi: pe.reading?.aqi ?? null,
+          category: pe.reading?.category ?? null,
+          isDemo: pe.reading?.simulated ?? false,
+        },
       }),
     );
   }
@@ -186,8 +197,8 @@ async function applyPosition(
         world: keepPosition ? next.currentWorld : null,
         zoneId: pe.match.zoneId,
         zoneName: pe.match.zoneName,
-        aqi: pe.reading.aqi,
-        category: pe.reading.category,
+        aqi: pe.reading?.aqi ?? null,
+        category: pe.reading?.category ?? null,
         simulated: location.simulated,
         source,
         at,
@@ -236,11 +247,16 @@ async function startTrip(req: ApiRequest & { user: AuthUser }, ctx: AppContext) 
     metric("StaleTripsEnded");
   }
 
-  const city = await loadCity(ctx);
   const origin = body.origin === undefined || body.origin === null ? null : v.locationPayload(body.origin);
   const destinationZoneId = v.optionalId(body.destinationZoneId, "destinationZoneId");
+  const plannedIn = v.zoneIds(body.plannedZoneIds, "plannedZoneIds");
+  const explicitCity = typeof body.city === "string" ? body.city : null;
+  const hinted = Boolean(explicitCity || destinationZoneId || origin || plannedIn.length);
+  // Zones from two cities are a 400; with no hint at all, the first position decides.
+  const cityId = resolveCity({ explicit: explicitCity, zoneIds: [destinationZoneId, origin?.zoneId, ...plannedIn], geo: origin?.geo });
+  const city = await loadCity(ctx, cityId);
   if (destinationZoneId && !city.byId.has(destinationZoneId)) badRequest(`Unknown zone ${destinationZoneId}`);
-  const planned = v.zoneIds(body.plannedZoneIds, "plannedZoneIds").filter((z) => city.byId.has(z));
+  const planned = plannedIn.filter((z) => city.byId.has(z));
   const source = v.optionalOneOf(body.source, ["live", "demo"] as const, "live");
   const mode = v.optionalOneOf(body.mode, v.TRAVEL_MODES, "walk");
   const now = ctx.clock();
@@ -255,6 +271,7 @@ async function startTrip(req: ApiRequest & { user: AuthUser }, ctx: AppContext) 
     destinationZoneId,
     plannedZoneIds: planned,
     isDemo: source === "demo" || Boolean(origin?.simulated),
+    city: hinted ? cityId : null,
     now,
   });
   try {
@@ -308,7 +325,8 @@ async function tripEvent(req: ApiRequest & { user: AuthUser }, ctx: AppContext) 
   if (v.isObject(body.deviceAlert)) {
     const d = body.deviceAlert;
     if (v.isId(d.id) && v.isId(d.zoneId) && v.isFiniteNumber(d.aqi)) {
-      const city = await loadCity(ctx);
+      const owner = await need(ctx.trips, "trips").get(req.user.userId, tripId);
+      const city = await loadCity(ctx, owner ? tripCity(owner) : "delhi");
       const zone = city.byId.get(d.zoneId as string);
       if (zone) {
         const createdAt = typeof d.createdAt === "string" && !Number.isNaN(Date.parse(d.createdAt)) ? new Date(d.createdAt).toISOString() : now.toISOString();
@@ -386,7 +404,8 @@ async function chooseRoute(req: ApiRequest & { user: AuthUser }, ctx: AppContext
   const zoneIdsIn = v.zoneIds(body.zoneIds, "zoneIds");
   const alertId = v.optionalId(body.alertId, "alertId");
   const now = ctx.clock();
-  const city = await loadCity(ctx);
+  const existing = await need(ctx.trips, "trips").get(req.user.userId, tripId);
+  const city = await loadCity(ctx, existing ? tripCity(existing) : "delhi");
   const zoneIds = zoneIdsIn.filter((z) => city.byId.has(z));
   const world = parseWorld(body.world) ?? zoneIds.map((z) => ({ x: city.byId.get(z)!.position[0], z: city.byId.get(z)!.position[1] }));
   const geometry = parseGeometry(body.geometry) ?? zoneIds.flatMap((z) => (city.byId.get(z)?.geo ? [[city.byId.get(z)!.geo!.lon, city.byId.get(z)!.geo!.lat] as [number, number]] : []));

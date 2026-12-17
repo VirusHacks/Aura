@@ -2,6 +2,8 @@
  * Alert routes: history, actions (acknowledge / dismiss / request a cleaner
  * route) and a dry-run evaluation that records nothing.
  */
+import { resolveCity } from "../domain/city-select";
+import { tripCity } from "../domain/trips";
 import { DOMAIN_EVENTS, type AlertStatus, type PollutionAlert } from "../../../types/api";
 import { historyEntry } from "../domain/alerts";
 import { withLabel } from "../domain/city";
@@ -72,10 +74,14 @@ async function evaluate(req: ApiRequest & { user: AuthUser }, ctx: AppContext) {
   const location = v.locationPayload(body.location);
   const tripId = v.optionalId(body.tripId, "tripId");
   const now = ctx.clock();
-  const city = await loadCity(ctx);
+  const trip = tripId && ctx.trips ? await ctx.trips.get(req.user.userId, tripId) : null;
+  const cityId =
+    trip && trip.city !== null
+      ? tripCity(trip)
+      : resolveCity({ explicit: typeof req.query.city === "string" ? req.query.city : null, zoneIds: [location.zoneId], geo: location.geo });
+  const city = await loadCity(ctx, cityId);
   const scenario = await activeScenario(ctx, now);
   const prefs = await preferencesFor(ctx, req.user.userId);
-  const trip = tripId && ctx.trips ? await ctx.trips.get(req.user.userId, tripId) : null;
   const history = trip ? (await need(ctx.alerts, "alerts").listForTrip(req.user.userId, trip.tripId)).map(historyEntry) : [];
   const pe = evaluatePosition({ city, scenario, location, prefs, trip, history, dataAsOf: now, now });
   return ok({

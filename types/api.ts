@@ -259,6 +259,8 @@ export interface TripSummaryStats {
 /** `GET /v1/trips/{tripId}` and `GET /v1/trips/active` (spec `Trip` + the watch's trip status). */
 export interface TripStatusResponse {
   tripId: string;
+  /** The trip's city; null until the first position fixes it. */
+  city: "delhi" | "mumbai" | null;
   userId: string;
   phase: TripPhase;
   status: TripPhase;

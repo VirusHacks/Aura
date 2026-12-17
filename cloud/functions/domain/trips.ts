@@ -6,6 +6,7 @@
  * schematic city (0.1 world units ≈ 30 m), never raw GPS coordinates. Zone
  * transitions are separate items that expire after the retention period.
  */
+import type { CityId } from "../../../lib/cities/registry";
 import type {
   Evaluation,
   EvaluationSource,
@@ -20,6 +21,9 @@ import type {
 } from "../../../types/api";
 import { conflict } from "../shared/errors";
 
+/** The city a trip's readings come from: Delhi for records stored before cities existed. */
+export const tripCity = (t: Pick<TripRecord, "city">): CityId => t.city ?? "delhi";
+
 export interface ExposureState {
   aqiSeconds: number;
   knownSeconds: number;
@@ -33,6 +37,11 @@ export interface ExposureState {
 export interface TripRecord {
   userId: string;
   tripId: string;
+  /**
+   * The trip's city. Absent on records stored before cities existed (Delhi);
+   * null until the first position fixes it.
+   */
+  city?: CityId | null;
   phase: TripPhase;
   source: TripSource;
   mode: TravelMode;
@@ -74,12 +83,14 @@ export function newTrip(input: {
   destinationZoneId: string | null;
   plannedZoneIds: string[];
   isDemo: boolean;
+  city: CityId | null;
   now: Date;
 }): TripRecord {
   const now = input.now.toISOString();
   return {
     userId: input.userId,
     tripId: input.tripId,
+    city: input.city,
     phase: "active",
     source: input.source,
     mode: input.mode,
@@ -136,7 +147,8 @@ export interface Sample {
   at: string;
   zoneId: string;
   zoneName: string;
-  aqi: number;
+  /** Null when the zone had no fresh reading: that time does not count as exposure. */
+  aqi: number | null;
   world: WorldPoint | null;
   simulated: boolean;
 }
@@ -156,7 +168,7 @@ export function recordSample(trip: TripRecord, sample: Sample, keepPosition: boo
     e.lastSampleAt = sample.at;
     e.lastAqi = sample.aqi;
   }
-  if (e.peakAqi === null || sample.aqi > e.peakAqi) {
+  if (sample.aqi !== null && (e.peakAqi === null || sample.aqi > e.peakAqi)) {
     e.peakAqi = sample.aqi;
     e.peakZoneName = sample.zoneName;
   }
@@ -195,6 +207,7 @@ export function summaryOf(trip: TripRecord, now: Date): TripSummaryStats {
 export function toStatus(trip: TripRecord, alerts: PollutionAlert[], now: Date): TripStatusResponse {
   return {
     tripId: trip.tripId,
+    city: trip.city === undefined ? "delhi" : trip.city,
     userId: trip.userId,
     phase: trip.phase,
     status: trip.phase,

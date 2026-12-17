@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
+import { MUMBAI_ZONE_LINKS } from "../../data/mumbai-commute";
 import { MUMBAI_ZONES } from "../../data/mumbai-zones";
+import type { Evaluation, OperationResult, TripStatusResponse } from "../../types/api";
 import type { LiveSnapshot, LiveZoneValue } from "../../types/live";
 import { DEMO_CITY, airQualityZone, buildMumbaiCity, cityReading, liveCity, normalizeScenario, readingsByZone, withLive, zoneReading } from "../functions/domain/city";
 import { loadCity } from "../functions/app/context";
 import { resolveCity } from "../functions/domain/city-select";
 import { MemoryAirRepo } from "../functions/repo/memory";
 import { HttpError } from "../functions/shared/errors";
-import { T0, makeWorld } from "./support";
+import { T0, iso, makeWorld } from "./support";
 
 // ---------------------------------------------------------------- helpers
 
@@ -124,5 +126,107 @@ describe("choosing the city", () => {
     const c = await loadCity(w.ctx, "mumbai");
     expect(c.live).toBeNull();
     expect(c.liveOnly).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------- trips
+
+function mumbaiWorld(snap: LiveSnapshot | null) {
+  const w = makeWorld();
+  w.ctx.airFor = (city) => new MemoryAirRepo(city === "mumbai" ? snap : null);
+  return w;
+}
+type W = ReturnType<typeof makeWorld>;
+type Started = OperationResult & { trip: TripStatusResponse; evaluation: Evaluation };
+
+const neighbours = (id: string) => MUMBAI_ZONE_LINKS.flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []));
+const COLABA_NEXT = neighbours("mum-colaba")[0];
+
+const startTrip = (w: W, body: Record<string, unknown>, tripId = "m1") =>
+  w.call("POST", "/v1/trips", { body: { tripId, startedAt: iso(w.now()), mode: "walk", source: "live", ...body } });
+const locate = (w: W, location: Record<string, unknown>, tripId = "m1") =>
+  w.call("POST", `/v1/trips/${tripId}/events`, { body: { type: "location", at: iso(w.now()), location } });
+
+describe("Mumbai trips", () => {
+  it("starts a Mumbai trip from GPS, records the city and alerts on entry to poor air", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 260), ...neighbours("mum-colaba").map((z) => mumbaiZone(z, 90))]));
+    const res = await startTrip(w, { origin: { geo: anchorOf("mum-colaba"), simulated: false } });
+    expect(res.status).toBe(201);
+    const body = res.body as Started;
+    expect(body.trip.city).toBe("mumbai");
+    expect(body.evaluation.reading?.aqi).toBe(260);
+    expect(body.alert).not.toBeNull();
+  });
+
+  it("keeps a Mumbai trip running without alerts when data is stale", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(new Date(T0.getTime() - 3 * 3600_000), [mumbaiZone("mum-colaba", 400)]));
+    const res = await startTrip(w, { origin: { geo: anchorOf("mum-colaba"), simulated: false } });
+    expect(res.status).toBe(201);
+    const body = res.body as Started;
+    expect(body.trip.city).toBe("mumbai");
+    expect(body.evaluation.reading).toBeNull();
+    expect(body.evaluation.suppression).toBe("stale-data");
+    expect(body.alert).toBeNull();
+
+    w.advance(60);
+    expect((await locate(w, { geo: anchorOf("mum-colaba"), simulated: false })).status).toBe(200);
+    const stored = await w.trips.get("alice", "m1");
+    expect(stored!.exposure.knownSeconds).toBe(0);
+    expect(stored!.currentZoneId).toBe("mum-colaba");
+  });
+
+  it("does not look ahead into a Mumbai zone with no reading", async () => {
+    const plan = { origin: { zoneId: "mum-colaba", simulated: true }, plannedZoneIds: ["mum-colaba", COLABA_NEXT], destinationZoneId: COLABA_NEXT };
+    const unknownNext = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 90)]));
+    const quiet = (await startTrip(unknownNext, plan)).body as Started;
+    expect(quiet.evaluation.upcoming).toBeNull();
+    expect(quiet.alert).toBeNull();
+
+    const poorNext = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 90), mumbaiZone(COLABA_NEXT, 320)]));
+    const warned = (await startTrip(poorNext, plan)).body as Started;
+    expect(warned.alert).toMatchObject({ kind: "upcoming-zone", zoneId: COLABA_NEXT });
+  });
+
+  it("refuses to switch a Mumbai trip to Delhi", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 90)]));
+    await startTrip(w, { origin: { geo: anchorOf("mum-colaba"), simulated: false } });
+    const res = await locate(w, { geo: { lat: 28.63, lon: 77.21 }, simulated: false });
+    expect(res.status).toBe(404);
+    expect(res.body).toMatchObject({ code: "outside-coverage" });
+    expect((res.body as { error: string }).error).toContain("Mumbai");
+  });
+
+  it("fixes the city from the first position when the trip started without one", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 120)]));
+    expect((await startTrip(w, {})).status).toBe(201);
+    const res = await locate(w, { geo: anchorOf("mum-colaba"), simulated: false });
+    expect(res.status).toBe(200);
+    expect((await w.trips.get("alice", "m1"))!.city).toBe("mumbai");
+  });
+
+  it("reads trips stored before cities as Delhi", async () => {
+    const w = mumbaiWorld(null);
+    await startTrip(w, { origin: { zoneId: "z-cc", simulated: true } });
+    const stored = (await w.trips.get("alice", "m1"))!;
+    const legacy: Record<string, unknown> = { ...stored };
+    delete legacy.city;
+    w.trips.trips.set("alice|m1", legacy as unknown as typeof stored);
+    w.advance(30);
+    const res = await locate(w, { zoneId: "z-cc", simulated: true });
+    expect(res.status).toBe(200);
+    expect((res.body as { evaluation: Evaluation }).evaluation.reading?.zoneId).toBe("z-cc");
+  });
+
+  it("rejects planned zones from two cities", async () => {
+    const w = mumbaiWorld(null);
+    const res = await startTrip(w, { plannedZoneIds: ["z-cc", "mum-colaba"] });
+    expect(res.status).toBe(400);
+  });
+
+  it("evaluates a Mumbai position without a trip", async () => {
+    const w = mumbaiWorld(mumbaiSnapshot(T0, [mumbaiZone("mum-colaba", 150)]));
+    const res = await w.call("POST", "/v1/alerts/evaluate?city=mumbai", { body: { location: { zoneId: "mum-colaba", simulated: true } } });
+    expect(res.status).toBe(200);
+    expect((res.body as { reading: { zoneId: string; aqi: number } }).reading).toMatchObject({ zoneId: "mum-colaba", aqi: 150 });
   });
 });

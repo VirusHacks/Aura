@@ -65,10 +65,10 @@ describe("request validation", () => {
     expect((res.body as { error: string }).error).toMatch(message);
   });
 
-  it("rejects GPS fixes outside Delhi with outside-coverage", async () => {
+  it("rejects GPS fixes outside every city with outside-coverage", async () => {
     const w = makeWorld();
     await w.call("POST", "/v1/trips", { body: { tripId: "t", startedAt: iso(w.now()) } });
-    const res = await w.call("POST", "/v1/trips/t/events", { body: { type: "location", at: iso(w.now()), location: { geo: { lat: 19.07, lon: 72.87 }, simulated: false } } });
+    const res = await w.call("POST", "/v1/trips/t/events", { body: { type: "location", at: iso(w.now()), location: { geo: { lat: 12.97, lon: 77.59 }, simulated: false } } });
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ code: "outside-coverage" });
   });

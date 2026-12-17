@@ -7,6 +7,7 @@
  * `ApiUrl`) or the local dev server (http://localhost:8787). Everything else
  * (Cognito ids, real-time endpoints) is read from GET /v1/client-config.
  */
+import { cognitoErrorCode, friendlyCognitoMessage } from "@/lib/auth/cognito-errors";
 import type { ClientConfig } from "@/types/api";
 
 export type LiveMode = "aws" | "dev" | "off";
@@ -47,19 +48,6 @@ export class CognitoError extends Error {
   }
 }
 
-const FRIENDLY: Record<string, string> = {
-  NotAuthorizedException: "Incorrect email or password.",
-  UserNotFoundException: "Incorrect email or password.",
-  UserNotConfirmedException: "Confirm your email first — enter the code we sent you.",
-  UsernameExistsException: "An account with this email already exists. Sign in instead.",
-  CodeMismatchException: "That code is not right. Check the email and try again.",
-  ExpiredCodeException: "That code has expired. Request a new one.",
-  InvalidPasswordException: "Password needs at least 10 characters with upper- and lower-case letters and a digit.",
-  LimitExceededException: "Too many attempts. Wait a minute and try again.",
-  TooManyRequestsException: "Too many attempts. Wait a minute and try again.",
-  InvalidParameterException: "Check the email and password format.",
-};
-
 /** One unsigned call to the Cognito user pools API (public app client, no secret). */
 export async function cognito<T>(region: string, target: string, body: Record<string, unknown>): Promise<T> {
   const res = await fetch(`https://cognito-idp.${region}.amazonaws.com/`, {
@@ -71,8 +59,8 @@ export async function cognito<T>(region: string, target: string, body: Record<st
   });
   const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
-    const code = String(json.__type ?? "Error").split("#").pop() ?? "Error";
-    throw new CognitoError(code, FRIENDLY[code] ?? "Sign-in service error. Try again.", res.status >= 500 ? 502 : 400);
+    const code = cognitoErrorCode(json);
+    throw new CognitoError(code, friendlyCognitoMessage(code), res.status >= 500 ? 502 : 400);
   }
   return json as T;
 }

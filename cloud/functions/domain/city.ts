@@ -5,17 +5,27 @@
  */
 import { ZONE_GEO, ZONE_LINKS } from "../../../data/delhi-geo";
 import { DEMO_DATASET } from "../../../data/demo-zones";
+import { MUMBAI_ZONE_LINKS, MUMBAI_ZONE_WORLD } from "../../../data/mumbai-commute";
+import { MUMBAI_ZONES } from "../../../data/mumbai-zones";
+import type { CityId } from "../../../lib/cities/registry";
 import { getAqiCategory } from "../../../lib/aqi";
 import { type CityProjection, type GeoZone, makeProjection } from "../../../lib/geo";
 import { PRESET_BY_ID, TIME_STEPS, computeZoneReading, scenarioConditions } from "../../../lib/simulation-engine";
 import { parseZoneDataset } from "../../../lib/zone-schema";
 import type { AirQualityZone, GeoPoint, Scenario, ScenarioWithLabel, ZoneReadingV1 } from "../../../types/api";
-import type { ScenarioPresetId, ZoneBaseline, ZoneDataset } from "../../../types/air-quality";
+import type { RegionId, ScenarioPresetId, ZoneBaseline, ZoneDataset } from "../../../types/air-quality";
 import type { LiveSnapshot, LiveZoneValue } from "../../../types/live";
 
 export type CityZone = ZoneBaseline & { geo?: GeoPoint };
 
 export interface City {
+  id: CityId;
+  name: string;
+  /**
+   * True for a city with no scenario model (Mumbai): a zone without a fresh
+   * live value has no reading at all, rather than a simulated one.
+   */
+  liveOnly: boolean;
   dataset: ZoneDataset & { zones: CityZone[] };
   links: readonly (readonly [string, string])[];
   projection: CityProjection | null;
@@ -49,6 +59,9 @@ export function buildCity(dataset: ZoneDataset): City {
   const zones: CityZone[] = dataset.zones.map((z) => ({ ...z, geo: ZONE_GEO[z.id] }));
   const geoZones: GeoZone[] = zones;
   return {
+    id: "delhi",
+    name: "Delhi",
+    liveOnly: false,
     dataset: { ...dataset, zones },
     links: ZONE_LINKS,
     projection: makeProjection(geoZones),
@@ -58,6 +71,41 @@ export function buildCity(dataset: ZoneDataset): City {
 }
 
 export const DEMO_CITY = buildCity(DEMO_DATASET);
+
+export const MUMBAI_SOURCE_LABEL = "Live pipeline: CPCB and OpenAQ stations, CAMS model where no station is near";
+
+/**
+ * Mumbai: zone anchors from data/mumbai-zones.ts, world positions and links
+ * generated from the 3D scene's zone map. Mumbai has no scenario model, so the
+ * model-only baseline fields hold neutral values that no reading ever uses.
+ */
+export function buildMumbaiCity(): City {
+  const zones: CityZone[] = MUMBAI_ZONES.map((z) => ({
+    id: z.id,
+    name: z.name,
+    // Mumbai's region ids pass through to readings untouched; the model never reads them.
+    region: z.region as unknown as RegionId,
+    position: MUMBAI_ZONE_WORLD[z.id].position,
+    radius: MUMBAI_ZONE_WORLD[z.id].radius,
+    baseAqi: 0,
+    dominant: "PM2.5",
+    trafficShare: 0,
+    baseTemperature: 0,
+    sources: [],
+    description: z.character,
+    geo: { lat: z.lat, lon: z.lon },
+  }));
+  return {
+    id: "mumbai",
+    name: "Mumbai",
+    liveOnly: true,
+    dataset: { provenance: "verified", sourceLabel: MUMBAI_SOURCE_LABEL, baselineTime: new Date(0).toISOString(), zones },
+    links: MUMBAI_ZONE_LINKS,
+    projection: makeProjection(zones),
+    byId: new Map(zones.map((z) => [z.id, z])),
+    live: null,
+  };
+}
 
 /**
  * Builds the dataset from `ZoneBaselines` table items (written by
@@ -95,7 +143,7 @@ export function scenarioLabel(s: Scenario): string {
 
 /** What produced the readings: the live pipeline (with its time) or the named scenario. */
 export function readingsLabel(city: City, s: Scenario): string {
-  if (!city.live) return scenarioLabel(s);
+  if (!city.live) return city.liveOnly ? "No fresh reading for this area" : scenarioLabel(s);
   const t = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date(city.live.snapshot.generatedAt));
   return `Live air quality · ${t} IST`;
 }
@@ -154,17 +202,78 @@ export function zoneReading(zone: ZoneBaseline, scenario: Scenario, provenance: 
   };
 }
 
+/**
+ * A zone's reading in its city: live when fresh; otherwise the scenario model,
+ * except in a live-only city, where there is no reading (null).
+ */
+export function cityReading(city: City, zone: CityZone, scenario: Scenario): ZoneReadingV1 | null {
+  if (!city.liveOnly) return zoneReading(zone, scenario, city.dataset.provenance, city.live);
+  const v = city.live?.byZone.get(zone.id);
+  if (!v) return null;
+  const w = city.live!.snapshot.weather;
+  return {
+    zoneId: zone.id,
+    zoneName: zone.name,
+    region: zone.region,
+    aqi: v.aqi,
+    category: getAqiCategory(v.aqi),
+    pm25: Math.round(v.pm25),
+    pm10: Math.round(v.pm10),
+    dominant: v.dominant,
+    temperature: w ? Math.round(w.temperature) : null,
+    windSpeed: w ? w.windSpeed : null,
+    scenarioTime: v.observedAt,
+    provenance: "verified",
+    simulated: false,
+  };
+}
+
+/** Readings for every zone that has one (in a live-only city, zones without fresh data are absent). */
 export function readingsByZone(city: City, scenario: Scenario): Map<string, ZoneReadingV1> {
-  return new Map(city.dataset.zones.map((z) => [z.id, zoneReading(z, scenario, city.dataset.provenance, city.live)]));
+  const out = new Map<string, ZoneReadingV1>();
+  for (const z of city.dataset.zones) {
+    const r = cityReading(city, z, scenario);
+    if (r) out.set(z.id, r);
+  }
+  return out;
 }
 
 /**
  * Spec `AirQualityZone`. Every reading derived through the scenario model is
  * DEMO data — even on a verified baseline — and is labelled as such.
  */
-export function airQualityZone(zone: CityZone, scenario: Scenario, provenance: ZoneDataset["provenance"], observedAt: string, live?: LiveCity | null): AirQualityZone {
-  const r = computeZoneReading(zone, scenario.timeIndex, scenario.preset, provenance);
+export function airQualityZone(
+  zone: CityZone,
+  scenario: Scenario,
+  provenance: ZoneDataset["provenance"],
+  observedAt: string,
+  live?: LiveCity | null,
+  liveOnly = false,
+): AirQualityZone {
   const v = live?.byZone.get(zone.id);
+  if (liveOnly && !v) {
+    // No fresh value and no model: say so, never draw it as clean air.
+    return {
+      zoneId: zone.id,
+      zoneName: zone.name,
+      region: zone.region,
+      aqi: null,
+      aqiCategory: null,
+      pm25: null,
+      pm10: null,
+      latitude: zone.geo?.lat ?? null,
+      longitude: zone.geo?.lon ?? null,
+      world: { x: zone.position[0], z: zone.position[1] },
+      radius: zone.radius,
+      windSpeed: live?.snapshot.weather?.windSpeed ?? null,
+      windDirection: live?.snapshot.weather?.windFrom ?? null,
+      observedAt,
+      source: "UNAVAILABLE",
+      provenance: "verified",
+      isDemo: false,
+    };
+  }
+  const r = computeZoneReading(zone, scenario.timeIndex, scenario.preset, provenance);
   if (v) {
     const w = live!.snapshot.weather;
     return {

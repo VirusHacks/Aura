@@ -25,6 +25,8 @@ const eslintConfig = defineConfig([
     // Generated build output (CDK synthesis, Lambda web bundle).
     "cloud/cdk.out/**",
     "infra/web/.build/**",
+    // The Android app has its own lint (expo lint) and type check.
+    "mobile/**",
   ]),
 ]);
 

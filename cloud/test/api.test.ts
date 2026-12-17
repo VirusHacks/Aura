@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Evaluation, OperationResult, PollutionAlert, RouteComparison, TripStatusResponse } from "../../types/api";
 import { DOMAIN_EVENTS } from "../../types/api";
 import { T0, iso, makeWorld } from "./support";
@@ -65,10 +65,10 @@ describe("request validation", () => {
     expect((res.body as { error: string }).error).toMatch(message);
   });
 
-  it("rejects GPS fixes outside Delhi with outside-coverage", async () => {
+  it("rejects GPS fixes outside every city with outside-coverage", async () => {
     const w = makeWorld();
     await w.call("POST", "/v1/trips", { body: { tripId: "t", startedAt: iso(w.now()) } });
-    const res = await w.call("POST", "/v1/trips/t/events", { body: { type: "location", at: iso(w.now()), location: { geo: { lat: 19.07, lon: 72.87 }, simulated: false } } });
+    const res = await w.call("POST", "/v1/trips/t/events", { body: { type: "location", at: iso(w.now()), location: { geo: { lat: 12.97, lon: 77.59 }, simulated: false } } });
     expect(res.status).toBe(404);
     expect(res.body).toMatchObject({ code: "outside-coverage" });
   });
@@ -289,11 +289,30 @@ describe("public data", () => {
     expect(((await w.call("GET", "/v1/scenario", { user: null })).body as { preset: string }).preset).toBe("traffic-haze");
   });
 
+  it("registers an Android phone with its FCM token", async () => {
+    const fcmToken = "dKx3:APA91b" + "Z".repeat(140);
+    const w = makeWorld();
+    const off = await w.call("PUT", "/v1/devices/pixel-1", { body: { token: fcmToken, platform: "android" } });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ platform: "android", tokenStatus: "push-not-configured", push: false });
+
+    const on = makeWorld();
+    const ensureEndpoint = vi.fn(async () => "arn:aws:sns:ap-south-1:1:endpoint/GCM/aura/e1");
+    on.ctx.config = { ...on.ctx.config, push: { ...on.ctx.config.push, fcmArn: "arn:aws:sns:ap-south-1:1:app/GCM/aura" } };
+    on.ctx.push = { ensureEndpoint, send: vi.fn() };
+    const res = await on.call("PUT", "/v1/devices/pixel-1", { body: { token: fcmToken, platform: "android" } });
+    expect(res.body).toMatchObject({ tokenStatus: "active", push: true });
+    expect(ensureEndpoint).toHaveBeenCalledWith("arn:aws:sns:ap-south-1:1:app/GCM/aura", fcmToken, null);
+
+    expect((await w.call("PUT", "/v1/devices/pixel-2", { body: { token: "not a token!", platform: "android" } })).status).toBe(400);
+    expect((await w.call("PUT", "/v1/devices/phone-1", { body: { token: fcmToken, platform: "iOS" } })).status).toBe(400); // APNs tokens stay hex
+  });
+
   it("serves client configuration without secrets", async () => {
     const w = makeWorld();
     const body = (await w.call("GET", "/v1/client-config", { user: null })).body as Record<string, unknown>;
     expect(JSON.stringify(body)).not.toMatch(/secret|password|apiKey/i);
-    expect(body).toMatchObject({ cognito: { watchClientId: "watch" }, realtime: { namespace: "aeroscope" } });
+    expect(body).toMatchObject({ cognito: { watchClientId: "watch", androidClientId: "android" }, realtime: { namespace: "aeroscope" } });
   });
 });
 

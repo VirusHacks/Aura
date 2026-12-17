@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { DEMO_DATASET } from "../../../data/demo-zones";
 import type { RoutingProviderId, Scenario } from "../../../types/api";
 import type { ZoneDataset } from "../../../types/air-quality";
-import { type City, buildCity, liveCity, scenarioForClock, withLive, DEFAULT_PRESET } from "../domain/city";
+import { type City, buildCity, buildMumbaiCity, liveCity, scenarioForClock, withLive, DEFAULT_PRESET } from "../domain/city";
 import type { RoutingProvider } from "../domain/routing/types";
 import type { CityId } from "../../../lib/cities/registry";
 import type { AirRepo, AlertsRepo, CityRepo, IdempotencyRepo, PairingRepo, TripsRepo, UsersRepo } from "../repo/types";
@@ -23,8 +23,8 @@ export interface AppConfig {
   locationRetentionDays: number;
   alertRetentionDays: number;
   routing: RoutingProviderId;
-  push: { sandboxArn: string | null; productionArn: string | null };
-  cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string } | null;
+  push: { sandboxArn: string | null; productionArn: string | null; fcmArn: string | null };
+  cognito: { userPoolId: string; webClientId: string; iosClientId: string; watchClientId: string; androidClientId: string } | null;
   realtime: { httpDomain: string; realtimeDomain: string; namespace: string } | null;
   webUrl: string | null;
   /** Dashboard scenario snapshots older than this are ignored in favour of the clock. */
@@ -67,13 +67,14 @@ export function configFromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {
     locationRetentionDays: Number(env.LOCATION_RETENTION_DAYS ?? 30),
     alertRetentionDays: Number(env.ALERT_RETENTION_DAYS ?? 30),
     routing: env.ROUTING_PROVIDER === "amazon-location" ? "amazon-location" : "demo-zone-graph",
-    push: { sandboxArn: str(env.APNS_PLATFORM_ARN_SANDBOX), productionArn: str(env.APNS_PLATFORM_ARN_PRODUCTION) },
+    push: { sandboxArn: str(env.APNS_PLATFORM_ARN_SANDBOX), productionArn: str(env.APNS_PLATFORM_ARN_PRODUCTION), fcmArn: str(env.FCM_PLATFORM_ARN) },
     cognito: pool
       ? {
           userPoolId: pool,
           webClientId: env.COGNITO_WEB_CLIENT_ID ?? "",
           iosClientId: env.COGNITO_IOS_CLIENT_ID ?? "",
           watchClientId: env.COGNITO_WATCH_CLIENT_ID ?? "",
+          androidClientId: env.COGNITO_ANDROID_CLIENT_ID ?? "",
         }
       : null,
     realtime: http ? { httpDomain: http, realtimeDomain: env.APPSYNC_REALTIME_DOMAIN ?? "", namespace: env.APPSYNC_NAMESPACE ?? "aeroscope" } : null,
@@ -94,7 +95,15 @@ export const defaultIds = { clock: () => new Date(), newId: () => randomUUID(), 
 
 let cityCache: { dataset: ZoneDataset; city: City } | null = null;
 
-export async function loadCity(ctx: AppContext): Promise<City> {
+let mumbaiCity: City | null = null;
+
+/**
+ * The city with its freshest usable live data. Delhi: zone table (or bundled
+ * demo dataset), live values when fresh, else the scenario model. Mumbai: live
+ * values only; with no fresh snapshot its zones have no reading.
+ */
+export async function loadCity(ctx: AppContext, cityId: CityId = "delhi"): Promise<City> {
+  if (cityId === "mumbai") return loadMumbai(ctx);
   let dataset: ZoneDataset | null = null;
   try {
     dataset = await ctx.city.loadDataset();
@@ -110,6 +119,22 @@ export async function loadCity(ctx: AppContext): Promise<City> {
   } catch (err) {
     ctx.log.warn("Live snapshot unavailable; using the scenario model", { error: (err as Error).name });
     return cityCache.city;
+  }
+}
+
+async function loadMumbai(ctx: AppContext): Promise<City> {
+  mumbaiCity ??= buildMumbaiCity();
+  if (!ctx.airFor) return mumbaiCity;
+  try {
+    const snapshot = await ctx.airFor("mumbai").latest();
+    if (snapshot && snapshot.city !== "mumbai") {
+      ctx.log.warn("Mumbai store returned another city's snapshot; ignoring it", { city: snapshot.city });
+      return withLive(mumbaiCity, null);
+    }
+    return withLive(mumbaiCity, liveCity(snapshot, ctx.clock()));
+  } catch (err) {
+    ctx.log.warn("Mumbai live snapshot unavailable; zones have no reading", { error: (err as Error).name });
+    return mumbaiCity;
   }
 }
 

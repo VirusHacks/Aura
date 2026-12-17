@@ -90,11 +90,13 @@ export class AppStack extends Stack {
       COGNITO_WEB_CLIENT_ID: data.webClient.userPoolClientId,
       COGNITO_IOS_CLIENT_ID: data.iosClient.userPoolClientId,
       COGNITO_WATCH_CLIENT_ID: data.watchClient.userPoolClientId,
+      COGNITO_ANDROID_CLIENT_ID: data.androidClient.userPoolClientId,
       APPSYNC_HTTP_DOMAIN: realtime.httpDns,
       APPSYNC_REALTIME_DOMAIN: realtime.realtimeDns,
       APPSYNC_NAMESPACE: "aeroscope",
       APNS_PLATFORM_ARN_SANDBOX: config.apnsPlatformArnSandbox,
       APNS_PLATFORM_ARN_PRODUCTION: config.apnsPlatformArnProduction,
+      FCM_PLATFORM_ARN: config.fcmPlatformArn,
       WEB_URL: config.webUrl,
       ZONES_TABLE: config.zonesTableName,
       SCENARIOS_TABLE: config.scenariosTableName,
@@ -176,14 +178,14 @@ export class AppStack extends Stack {
     data.pairing.grantReadWriteData(settingsFn);
     data.idempotency.grantReadWriteData(settingsFn);
 
-    const notifierFn = fn("Notifier", "notifier", "AlertCreated → APNs via SNS (idempotent per alert/device)", {
+    const notifierFn = fn("Notifier", "notifier", "AlertCreated → APNs / FCM via SNS (idempotent per alert/device)", {
       USERS_TABLE: data.users.tableName,
       ALERTS_TABLE: data.alerts.tableName,
     }, 256);
     data.users.grantReadWriteData(notifierFn);
     data.alerts.grantReadWriteData(notifierFn);
 
-    const platformApps = [config.apnsPlatformArnSandbox, config.apnsPlatformArnProduction].filter(Boolean);
+    const platformApps = [config.apnsPlatformArnSandbox, config.apnsPlatformArnProduction, config.fcmPlatformArn].filter(Boolean);
     if (platformApps.length) {
       settingsFn.addToRolePolicy(new iam.PolicyStatement({ actions: ["sns:CreatePlatformEndpoint"], resources: platformApps }));
       const endpoints = platformApps.map((arn) => arn.replace(":app/", ":endpoint/") + "/*");
@@ -318,7 +320,7 @@ export class AppStack extends Stack {
 
     const jwt = new HttpJwtAuthorizer("Cognito", `https://cognito-idp.${this.region}.amazonaws.com/${data.userPool.userPoolId}`, {
       authorizerName: "cognito",
-      jwtAudience: [data.webClient.userPoolClientId, data.iosClient.userPoolClientId, data.watchClient.userPoolClientId],
+      jwtAudience: data.apiAudience,
     });
     const routes: apigw.HttpRoute[] = [];
     const route = (method: Method, p: string, target: NodejsFunction, authenticated: boolean) =>

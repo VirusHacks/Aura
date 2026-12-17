@@ -41,13 +41,32 @@ The route service can call Amazon Location Service for route candidates. Aura th
 Trip and alert changes are published to an EventBridge bus. Rules send those events to:
 
 - A realtime publisher for AppSync Events user channels
-- A notifier that sends Apple Push Notifications through SNS when configured
+- A notifier that sends push notifications through SNS when configured: APNs for the watch and iPhone, Firebase Cloud Messaging for the Android app
 
 Both event paths use retries and dead-letter queues so a temporary downstream failure does not silently lose an alert.
 
 ### Monitoring
 
 CloudWatch receives Lambda logs, API metrics, custom application metrics and alarms. The stack also keeps separate dead-letter queues for realtime and notification failures.
+
+### Push notifications
+
+Push is optional. Without a platform application, devices register as `push-not-configured` and the apps show alerts while they are open.
+
+**Android (Firebase Cloud Messaging):**
+
+1. In the [Firebase console](https://console.firebase.google.com/), create a project and add an Android app with package `in.aura.app`. Download `google-services.json` into `mobile/` (it is git-ignored) and rebuild the app.
+2. In Firebase, **Project settings → Service accounts → Generate new private key**. Keep the JSON file private.
+3. Create the SNS platform application (FCM HTTP v1 uses the service-account JSON as the credential):
+
+   ```bash
+   aws sns create-platform-application --region ap-south-1 --name aura-android --platform GCM \
+     --attributes PlatformCredential="$(cat firebase-service-account.json)"
+   ```
+
+4. Put the returned ARN in `cdk.json` → `stages.prod.fcmPlatformArn` and deploy. The settings function can then create device endpoints, and the notifier can publish to them.
+
+**Apple (APNs):** the same, with `apnsPlatformArnSandbox` / `apnsPlatformArnProduction`.
 
 ## Local development
 

@@ -12,7 +12,8 @@ export interface ZoneTransition {
   at: string;
   fromZoneId: string | null;
   toZoneId: string;
-  aqi: number;
+  /** Null when the zone had no fresh reading (live-only city). */
+  aqi: number | null;
 }
 
 export interface TripsRepo {
@@ -50,7 +51,7 @@ export interface AlertsRepo {
 export interface DeviceRecord {
   userId: string;
   deviceId: string;
-  platform: "watchOS" | "iOS";
+  platform: "watchOS" | "iOS" | "android";
   environment: "sandbox" | "production";
   bundleId: string | null;
   /** Stored for endpoint updates; never returned by the API or logged. */

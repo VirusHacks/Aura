@@ -10,7 +10,9 @@ import { readingsByZone, readingsLabel } from "../domain/city";
 import { compareRoutes } from "../domain/routing/compare";
 import { scoreRoute } from "../domain/routing/scoring";
 import { RoutingUnavailableError } from "../domain/routing/types";
-import { badRequest } from "../shared/errors";
+import { HttpError, badRequest } from "../shared/errors";
+import { resolveCity } from "../domain/city-select";
+import { tripCity } from "../domain/trips";
 import { metric } from "../shared/log";
 import * as v from "../shared/validation";
 import { domainEvent } from "../services/events";
@@ -28,20 +30,25 @@ export async function routeComparison(
   correlationId: string,
 ): Promise<RouteComparison | null> {
   const now = ctx.clock();
-  const city = await loadCity(ctx);
+  // The trip's city when there is a trip; otherwise the zones' city (zones from two cities are a 400).
+  const trip = input.tripId && ctx.trips ? await ctx.trips.get(user.userId, input.tripId) : null;
+  const zonesCity = resolveCity({ zoneIds: [input.fromZoneId, input.toZoneId] });
+  if (trip && trip.city !== null && tripCity(trip) !== zonesCity) badRequest("Zones from different cities");
+  const city = await loadCity(ctx, zonesCity);
   const from = city.byId.get(input.fromZoneId) ?? badRequest(`Unknown zone ${input.fromZoneId}`);
   const to = city.byId.get(input.toZoneId) ?? badRequest(`Unknown zone ${input.toZoneId}`);
   if (!from.geo || !to.geo) badRequest("Zone has no geographic anchor");
   const scenario = await activeScenario(ctx, now);
   const readings = readingsByZone(city, scenario);
+  // Without a reading at either end there is nothing honest to compare (live-only city with stale data).
+  if (!readings.has(from.id) || !readings.has(to.id)) throw new HttpError(503, "No fresh readings to compare routes");
   const aqi = new Map([...readings].map(([k, r]) => [k, r.aqi]));
   const prefs = await preferencesFor(ctx, user.userId);
 
   // Start from the trip's current point when known (dashboard or GPS), else the zone anchor.
   let origin = from.geo!;
-  if (input.tripId && ctx.trips) {
-    const trip = await ctx.trips.get(user.userId, input.tripId);
-    if (trip?.currentWorld && trip.currentZoneId === input.fromZoneId && city.projection) origin = city.projection.toGeo(trip.currentWorld);
+  if (trip) {
+    if (trip.currentWorld && trip.currentZoneId === input.fromZoneId && city.projection) origin = city.projection.toGeo(trip.currentWorld);
   }
 
   let provider = ctx.routing(city, aqi);

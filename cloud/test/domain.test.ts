@@ -127,6 +127,7 @@ describe("trip state machine", () => {
   const base = newTrip({
     userId: "u",
     tripId: "t",
+    city: "delhi",
     source: "live",
     mode: "walk",
     startedAt: "2026-11-14T09:30:00.000Z",

@@ -2,7 +2,9 @@
 import * as SecureStore from "expo-secure-store";
 import type { ClientConfig } from "@aura/types/api";
 import { type AuthMode, authModeFrom, createAuth } from "@/lib/auth";
-import { air, api, auth as apiAuth, settings, trips } from "./app";
+import { forgetPush } from "@/lib/push";
+import { air, api, auth as apiAuth, kv, settings, trips } from "./app";
+import { syncPush } from "./push";
 import { session } from "./session";
 
 let modeCache: { apiUrl: string; mode: Promise<AuthMode> } | null = null;
@@ -40,16 +42,19 @@ export async function restoreSession(): Promise<void> {
   session.setState({ status: "unknown" });
   const s = await accounts.restore().catch(() => null);
   session.setState(s ? { status: "signed-in", email: s.email } : { status: "signed-out", email: null });
+  if (s) void syncPush();
 }
 
 export async function signIn(email: string, password: string): Promise<void> {
   const s = await accounts.signIn(email, password);
   session.setState({ status: "signed-in", email: s.email });
   void trips.getState().restore();
+  void syncPush();
 }
 
 export async function signOut(): Promise<void> {
   await accounts.signOut();
+  await forgetPush(kv);
   trips.setState({ trip: null, evaluation: null, comparison: null, error: null });
   session.setState({ status: "signed-out", email: null });
   void air.getState().refresh();

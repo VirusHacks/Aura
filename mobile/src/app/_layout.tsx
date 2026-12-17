@@ -1,6 +1,7 @@
 import { Geist_400Regular, Geist_500Medium, Geist_600SemiBold, Geist_700Bold, useFonts } from "@expo-google-fonts/geist";
 import { GeistMono_500Medium, GeistMono_600SemiBold } from "@expo-google-fonts/geist-mono";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
@@ -16,6 +17,9 @@ export default function RootLayout() {
 
   useEffect(() => {
     void boot();
+    // Tapping an alert (local or pushed) opens the trip and its cleaner-route option.
+    const sub = Notifications.addNotificationResponseReceivedListener(() => router.navigate("/commute"));
+    return () => sub.remove();
   }, []);
   useEffect(() => {
     if (fontsLoaded) void SplashScreen.hideAsync();

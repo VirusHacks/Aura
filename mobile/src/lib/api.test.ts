@@ -57,4 +57,21 @@ describe("api", () => {
     await expect(api.request("GET", "/v1/preferences")).rejects.toMatchObject({ status: 401 });
     expect(refreshes).toBe(1);
   });
+
+  it("never waits for a sign-in token on public data (no deadlock while the session refreshes)", async () => {
+    const snap = snapshot("delhi", [zoneValue("z-cc", 200)]);
+    const f = fakeFetch({ "/v1/air/live?city=delhi": [200, snap], "/v1/client-config": [200, { region: "ap-south-1" }] });
+    const stuck = () => new Promise<string | null>(() => undefined);
+    const api = createApi({ baseUrl: BASE, fetchFn: f.fn, getToken: stuck, timeoutMs: 50 });
+    expect(await api.live("delhi")).toEqual(snap);
+    expect(await api.clientConfig()).toEqual({ region: "ap-south-1" });
+    expect(new Headers(f.calls[0].init?.headers).get("authorization")).toBeNull();
+  });
+
+  it("reports a slow token lookup as a timeout without an unhandled rejection", async () => {
+    const slowToken = () => new Promise<string | null>((r) => setTimeout(() => r("t"), 100));
+    const api = createApi({ baseUrl: BASE, fetchFn: fakeFetch({}).fn, getToken: slowToken, timeoutMs: 20 });
+    await expect(api.request("GET", "/v1/preferences")).rejects.toMatchObject({ status: 0 });
+    await new Promise((r) => setTimeout(r, 150)); // an unhandled rejection would fail the run here
+  });
 });

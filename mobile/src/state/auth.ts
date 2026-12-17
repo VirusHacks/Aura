@@ -1,6 +1,5 @@
 /** Sign-in for the app: wires src/lib/auth to secure storage, the API client and the session store. */
 import * as SecureStore from "expo-secure-store";
-import type { ClientConfig } from "@aura/types/api";
 import { type AuthMode, authModeFrom, createAuth } from "@/lib/auth";
 import { forgetPush } from "@/lib/push";
 import { air, api, auth as apiAuth, kv, settings, trips } from "./app";
@@ -13,7 +12,7 @@ let modeCache: { apiUrl: string; mode: Promise<AuthMode> } | null = null;
 function mode(): Promise<AuthMode> {
   const apiUrl = settings.getState().apiUrl;
   if (modeCache?.apiUrl !== apiUrl) {
-    const pending = api.request<ClientConfig>("GET", "/v1/client-config").then((cfg) => authModeFrom(cfg, apiUrl));
+    const pending = api.clientConfig().then((cfg) => authModeFrom(cfg, apiUrl));
     pending.catch(() => {
       if (modeCache?.mode === pending) modeCache = null; // retry next time
     });

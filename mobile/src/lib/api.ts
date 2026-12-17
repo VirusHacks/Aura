@@ -4,7 +4,7 @@
  * Cognito access token and refresh it once on 401.
  */
 import type { CityId } from "@aura/lib/cities/registry";
-import type { AlertPreferences, GeoPoint, OperationResult, RouteComparison, TravelMode, TripStatusResponse } from "@aura/types/api";
+import type { AlertPreferences, ClientConfig, GeoPoint, OperationResult, RouteComparison, TravelMode, TripStatusResponse } from "@aura/types/api";
 import type { LiveHistoryPoint, LiveSnapshot } from "@aura/types/live";
 import { newId } from "./trip";
 
@@ -39,7 +39,13 @@ export function createApi(opts: ApiOptions) {
   const fetchFn = opts.fetchFn ?? fetch;
   const timeoutMs = opts.timeoutMs ?? 15_000;
 
-  async function once(method: string, path: string, body: unknown, headers: Record<string, string>): Promise<Response> {
+  /**
+   * One attempt. The token lookup and the request share one deadline, raced
+   * from the start (so a timeout is never an unhandled rejection). Public
+   * calls never wait for a token: refreshing a session itself needs a public
+   * call (client-config), and waiting there would deadlock.
+   */
+  function once(method: string, path: string, body: unknown, headers: Record<string, string>, anonymous: boolean): Promise<Response> {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
@@ -48,9 +54,9 @@ export function createApi(opts: ApiOptions) {
         reject(new ApiError(0, OFFLINE_MESSAGE));
       }, timeoutMs);
     });
-    try {
-      const token = await opts.getToken?.();
-      const res = fetchFn(`${base()}${path}`, {
+    const attempt = (async () => {
+      const token = anonymous ? null : await opts.getToken?.();
+      return fetchFn(`${base()}${path}`, {
         method,
         headers: {
           accept: "application/json",
@@ -62,18 +68,17 @@ export function createApi(opts: ApiOptions) {
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
-      return await Promise.race([res, timeout]);
-    } catch (err) {
-      if (err instanceof ApiError) throw err;
-      throw new ApiError(0, OFFLINE_MESSAGE);
-    } finally {
-      clearTimeout(timer);
-    }
+    })();
+    return Promise.race([attempt, timeout])
+      .catch((err) => {
+        throw err instanceof ApiError ? err : new ApiError(0, OFFLINE_MESSAGE);
+      })
+      .finally(() => clearTimeout(timer));
   }
 
-  async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T> {
-    let res = await once(method, path, body, headers);
-    if (res.status === 401 && opts.onUnauthorized && (await opts.onUnauthorized())) res = await once(method, path, body, headers);
+  async function request<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}, { anonymous = false } = {}): Promise<T> {
+    let res = await once(method, path, body, headers, anonymous);
+    if (res.status === 401 && !anonymous && opts.onUnauthorized && (await opts.onUnauthorized())) res = await once(method, path, body, headers, anonymous);
     const text = await res.text();
     let json: unknown = null;
     try {
@@ -87,6 +92,9 @@ export function createApi(opts: ApiOptions) {
     }
     return json as T;
   }
+
+  /** Public data: no token, ever. */
+  const pub = <T,>(path: string) => request<T>("GET", path, undefined, {}, { anonymous: true });
 
   /** POSTs that change state carry an Idempotency-Key, so a retried request is not applied twice. */
   const post = <T,>(path: string, body: unknown) => request<T>("POST", path, body, { "idempotency-key": newId("k") });
@@ -104,7 +112,8 @@ export function createApi(opts: ApiOptions) {
     preferences: () => request<AlertPreferences>("GET", "/v1/preferences"),
     savePreferences: (prefs: Partial<AlertPreferences>) => request<AlertPreferences>("PUT", "/v1/preferences", { ...prefs, updatedAt: new Date().toISOString() }),
     registerDevice: (deviceId: string, body: { token: string; platform: "android"; environment: "production" }) => request<unknown>("PUT", `/v1/devices/${deviceId}`, body),
-    live: (city: CityId) => request<LiveSnapshot>("GET", `/v1/air/live?city=${city}`),
-    history: async (city: CityId, hours: number) => (await request<{ points: LiveHistoryPoint[] }>("GET", `/v1/air/history?city=${city}&hours=${hours}`)).points,
+    clientConfig: () => pub<ClientConfig>("/v1/client-config"),
+    live: (city: CityId) => pub<LiveSnapshot>(`/v1/air/live?city=${city}`),
+    history: async (city: CityId, hours: number) => (await pub<{ points: LiveHistoryPoint[] }>(`/v1/air/history?city=${city}&hours=${hours}`)).points,
   };
 }

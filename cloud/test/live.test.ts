@@ -73,8 +73,8 @@ describe("live air quality in the API", () => {
   it("ignores a stale snapshot (older than 2 h) and falls back to the labelled scenario model", async () => {
     const w = liveWorld(snapshot(new Date(T0.getTime() - 3 * 3600_000), [zone("z-cc", 412)]));
     const cur = (await w.call("GET", "/v1/air-quality/current?zoneId=z-cc", { user: null })).body as CurrentReadingResponse;
-    expect(cur.reading.simulated).toBe(true);
-    expect(cur.reading.aqi).not.toBe(412);
+    expect(cur.reading!.simulated).toBe(true);
+    expect(cur.reading!.aqi).not.toBe(412);
   });
 
   it("raises trip alerts from live readings, marked LIVE", async () => {

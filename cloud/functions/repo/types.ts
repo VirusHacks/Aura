@@ -12,7 +12,8 @@ export interface ZoneTransition {
   at: string;
   fromZoneId: string | null;
   toZoneId: string;
-  aqi: number;
+  /** Null when the zone had no fresh reading (live-only city). */
+  aqi: number | null;
 }
 
 export interface TripsRepo {

@@ -134,7 +134,7 @@ async function applyPosition(
 
   // Upward crossing of the user's threshold (for analytics and the dashboard's zone highlight).
   const threshold = effectiveThresholdAqi(prefs);
-  const previousAqi = trip.lastEvaluation?.reading.aqi ?? null;
+  const previousAqi = trip.lastEvaluation?.reading?.aqi ?? null;
   if (pe.reading.aqi >= threshold && (previousAqi === null || previousAqi < threshold)) {
     events.push(
       domainEvent(DOMAIN_EVENTS.AirQualityThresholdCrossed, {
@@ -204,7 +204,7 @@ async function finishPosition(ctx: AppContext, user: AuthUser, result: PositionR
       await need(ctx.trips, "trips").addTransition(
         user.userId,
         result.trip.tripId,
-        { at: result.trip.lastLocationAt!, fromZoneId: previousZoneId, toZoneId: result.trip.currentZoneId, aqi: result.evaluation.reading.aqi },
+        { at: result.trip.lastLocationAt!, fromZoneId: previousZoneId, toZoneId: result.trip.currentZoneId, aqi: result.evaluation.reading?.aqi ?? null },
         ctx.config.locationRetentionDays,
       );
     }

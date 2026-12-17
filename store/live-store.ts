@@ -136,7 +136,7 @@ export const useLiveStore = create<LiveState>()((set, get) => {
     set({
       trip,
       lastSync: Date.now(),
-      here: ev ? { zoneId: ev.match.zoneId, zoneName: ev.match.zoneName, aqi: ev.reading.aqi, category: ev.reading.category, at: ev.dataAsOf, simulated: ev.reading.simulated } : trip ? get().here : null,
+      here: ev?.reading ? { zoneId: ev.match.zoneId, zoneName: ev.match.zoneName, aqi: ev.reading.aqi, category: ev.reading.category, at: ev.dataAsOf, simulated: ev.reading.simulated } : trip ? get().here : null,
       ...(trip?.lastEvaluationSource === "device" && trip.lastEvaluationAt ? { watchSeenAt: trip.lastEvaluationAt } : {}),
     });
     if (trip) mergeAlerts(trip.alerts);
@@ -169,8 +169,8 @@ export const useLiveStore = create<LiveState>()((set, get) => {
   const handleResult = (r: OperationResult | undefined) => {
     if (!r) return;
     if (r.trip) takeTrip(r.trip);
-    else if (r.evaluation) {
-      const ev = r.evaluation;
+    else if (r.evaluation?.reading) {
+      const ev = { ...r.evaluation, reading: r.evaluation.reading };
       set({ here: { zoneId: ev.match.zoneId, zoneName: ev.match.zoneName, aqi: ev.reading.aqi, category: ev.reading.category, at: ev.dataAsOf, simulated: ev.reading.simulated } });
     }
     const alert = r.alert ?? r.evaluation?.alert;

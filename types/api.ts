@@ -14,7 +14,7 @@ export const EVENT_SCHEMA_VERSION = 1;
 // ---------------------------------------------------------------- Primitives
 
 /** LIVE = verified measurement; CACHED = earlier measurement with its original time; DEMO = illustrative. */
-export type DataStatus = "LIVE" | "CACHED" | "DEMO";
+export type DataStatus = "LIVE" | "CACHED" | "DEMO" | "UNAVAILABLE";
 export type TravelMode = "walk" | "cycle" | "motor";
 export type TripPhase = "active" | "paused" | "ended";
 /** How the trip is driven: `live` (backend) or `demo` (the watch's offline simulation). */
@@ -67,8 +67,9 @@ export interface ZoneReadingV1 {
   pm25: number;
   pm10: number;
   dominant: DominantPollutant;
-  temperature: number;
-  windSpeed: number;
+  /** Null only in a live-only city (Mumbai) when the snapshot has no weather. */
+  temperature: number | null;
+  windSpeed: number | null;
   scenarioTime: string;
   provenance: DataProvenance;
   simulated: boolean;
@@ -79,16 +80,17 @@ export interface AirQualityZone {
   zoneId: string;
   zoneName: string;
   region: string;
-  aqi: number;
-  aqiCategory: AqiCategory;
-  pm25: number;
-  pm10: number;
+  /** Null when `source` is UNAVAILABLE: a live-only city (Mumbai) zone with no fresh value. */
+  aqi: number | null;
+  aqiCategory: AqiCategory | null;
+  pm25: number | null;
+  pm10: number | null;
   latitude: number | null;
   longitude: number | null;
   world: WorldPoint;
   radius: number;
-  windSpeed: number;
-  windDirection: number;
+  windSpeed: number | null;
+  windDirection: number | null;
   observedAt: string;
   source: DataStatus;
   provenance: DataProvenance;
@@ -110,7 +112,8 @@ export interface ZoneMatch {
 }
 
 export interface CurrentReadingResponse {
-  reading: ZoneReadingV1;
+  /** Null when the zone has no fresh reading (live-only city). */
+  reading: ZoneReadingV1 | null;
   match: ZoneMatch;
   scenario: ScenarioWithLabel;
   generatedAt: string;
@@ -154,7 +157,8 @@ export interface PollutionAlert {
 }
 
 export interface Evaluation {
-  reading: ZoneReadingV1;
+  /** Null when the zone has no fresh reading (live-only city): alerts are suppressed as stale-data. */
+  reading: ZoneReadingV1 | null;
   match: ZoneMatch;
   upcoming: ZoneReadingV1 | null;
   alert: PollutionAlert | null;
